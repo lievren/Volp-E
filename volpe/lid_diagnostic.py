@@ -4,13 +4,14 @@ import json
 import signal
 import subprocess
 from .config import load_config
-from .eyes import EyesController
+from .eyes import EyesController,lid_test_limit
 import time
 
 
 def run(eyes,extra=100,*,clock=time.monotonic,sleep=time.sleep):
-    if type(extra) is not int or not 0<=extra<=100:raise ValueError('extra opening must be 0..100 microseconds')
-    if eyes.firmware_version!='0.11':raise ValueError('approved V0.11 profile required before opening serial')
+    limit=lid_test_limit(eyes.firmware_version)
+    if not limit:raise ValueError('approved V0.11 or V0.12 profile required before opening serial')
+    if type(extra) is not int or not 0<=extra<=limit:raise ValueError('extra opening exceeds approved firmware profile')
     eyes.connect()
     if eyes.firmware_mode!='STOP':raise RuntimeError('STOP must be confirmed before the lid test')
     deadline=clock()+24
@@ -26,7 +27,7 @@ def run(eyes,extra=100,*,clock=time.monotonic,sleep=time.sleep):
         for n in [*range(10,extra,10),extra] if extra else []:
             send('LIDCAL:OPEN:'+str(n));hold(.4)
         hold(2)
-        send('LIDCAL:REST');hold(3.2)
+        send('LIDCAL:REST');hold(3.2+max(0,extra-100)/100)
         return {'simulation':eyes.simulate,'extra_opening_us':extra,'normal_limits_saved':False}
     finally:
         result=eyes.stop()
@@ -39,16 +40,17 @@ def main():
     parser.add_argument('--hardware',action='store_true')
     parser.add_argument('--mechanisms-clear',action='store_true')
     parser.add_argument('--extra',type=int,default=100)
+    parser.add_argument('--firmware',choices=('0.11','0.12'),default='0.11',help='simulation profile only')
     args=parser.parse_args()
-    if not 0<=args.extra<=100:parser.error('extra must be 0..100')
+    if not 0<=args.extra<=250:parser.error('extra must be 0..250')
     if args.hardware:
         if not args.mechanisms_clear:parser.error('confirm mechanisms clear before hardware test')
         cfg=load_config(args.config)
-        if cfg.eyes_firmware!='0.11':parser.error('approved V0.11 configuration required')
+        if args.extra>lid_test_limit(cfg.eyes_firmware):parser.error('approved firmware configuration required for this extension')
         if subprocess.run(['systemctl','is-active','--quiet','volpe-embedded-core.service']).returncode==0:
             parser.error('stop Core first: only one serial owner is allowed')
         eyes=EyesController.from_config(cfg)
-    else:eyes=EyesController(simulate=True,firmware_version='0.11')
+    else:eyes=EyesController(simulate=True,firmware_version=args.firmware)
     def interrupted(*_):raise KeyboardInterrupt()
     for name in ('SIGINT','SIGTERM','SIGHUP'):
         if hasattr(signal,name):signal.signal(getattr(signal,name),interrupted)

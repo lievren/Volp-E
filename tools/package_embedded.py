@@ -25,6 +25,8 @@ PATTERNS = ('volpe/*.py', 'tests/test_*.py', 'requirements-*.txt', 'docs/*.md',
             'firmware/volpe_eyes_v08/*.ino', 'firmware/volpe_eyes_v08/*.md',
             'firmware/volpe_eyes_v09/*.ino', 'firmware/volpe_eyes_v09/*.md',
             'firmware/volpe_eyes_v010/*.ino', 'firmware/volpe_eyes_v010/*.md',
+            'firmware/volpe_eyes_v013/*.ino', 'firmware/volpe_eyes_v013/*.md',
+            'firmware/volpe_eyes_v012/*.ino', 'firmware/volpe_eyes_v012/*.md',
             'firmware/volpe_eyes_v011/*.ino', 'firmware/volpe_eyes_v011/*.md',
             'face/assets/face-v2-layers/*', 'tools/pi_*.py', 'tools/package_embedded.py', 'tools/project_audit.py',
             'tools/volpe_conversation.ps1', 'tools/volpe_conversation.cmd', 'tools/volpe_hotspot_setup.cmd')

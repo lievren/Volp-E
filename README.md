@@ -20,9 +20,12 @@ mémoire SQLite, conversation cloud ou mode local, contrôle mobile HTTPS,
 yeux Arduino et bouche LED Matrix. Le PC reste un outil de développement.
 Les anciens composants sont conservés pour référence et retour arrière.
 
-Le robot utilise Eyes V0.10, flashé après accord, avec suivi horizontal et
-vertical calibré. Le couplage dynamique des paupières reste à valider sur la
-mécanique réelle ; les yeux sont maintenus en STOP pendant cette mise en service.
+Le robot utilise Eyes V0.13, flashé après accord, avec suivi horizontal et
+vertical calibré. Les ouvertures des quatre paupières validées sur le prototype
+sont intégrées aux expressions et au suivi ; les poses autonomes sont plus
+variées. Le contrôle mobile est rétabli, hors maintenance. Le microphone reste
+coupé hors session demandée et les initiatives vocales restent désactivées.
+Voir [la mise en service V0.13 et ses vérifications](docs/EYES_V013_DEPLOYMENT.md).
 
 ![Volp-E : yeux mécaniques, caméra et bouche LED Matrix, décembre 2026](assets/images/progress/2026-12-06-volpe-mechanical-eyes.jpg)
 

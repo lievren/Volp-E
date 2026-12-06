@@ -504,3 +504,21 @@ Interface **Talk Control** avec conversation vocale, chat texte et historique de
 * HEX et profil candidats préparés, non activés ; robot V0.10 maintenu en STOP.
   Flash en attente d'accord explicite et d'alimentation servos coupée.
 * Procédure, cibles calculées et limitations : `LID_GROUP_TEST_V011.md`.
+
+### Ouvertures validées et remise en service V0.13 — 6 décembre 2026
+
+* V0.11 puis V0.12 flashées après accords ; essai groupé +250 validé par le
+  propriétaire sans contact sur les quatre paupières. Ces ouvertures sont
+  intégrées à V0.13, avec fermeture/repos conservés et couplage vertical renforcé.
+* Neuf poses IDLE variées ; écoute silencieuse, clignements, limites X/Y et
+  arrêt prioritaire conservés. LIDCAL temporaire retiré de la version normale.
+* Deux heures simulées dans la source C++ réelle ; 12 tests ciblés Pi réussis,
+  suite PC 428 tests dont 21 ignorés. Flash V0.13 relu, puis ACK matériels des
+  expressions/suivi/STOP après confirmation de remise sous tension.
+* Maintenance terminée, suivi réel repris, configuration de démarrage normal
+  enregistrée. Microphone et initiatives désactivés ; application HTTPS active.
+* Rapport, sauvegardes et limites des vérifications : `EYES_V013_DEPLOYMENT.md`.
+* Validation finale du propriétaire : application, Volp-E et tous les mécanismes
+  fonctionnels. V0.13 retenue comme référence ; V0.12 conservée pour retour arrière.
+  Une temporisation USB a été récupérée, puis deux minutes surveillées sans
+  nouvelle erreur ; le rapport conserve cet incident et ses limites.

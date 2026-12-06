@@ -51,9 +51,9 @@ class ServoMaintenance:
     def snapshot(self):
         with self._state_lock:
             return {'active':self.active,'phase':self.phase,'last_error':self.last_error,
-                    'neutral_supported':self.core.eyes.enabled and self.core.eyes.firmware_version in {'0.5', '0.6', '0.7', '0.8', '0.9', '0.10','0.11'},
-                    'position_feedback':False,'vertical_enabled':self.core.eyes.firmware_version in {'0.9','0.10','0.11'},
-                    'channels':[0,1,2,3,4,5] if self.core.eyes.firmware_version in {'0.9','0.10','0.11'} else [0,1,2,4,5]}
+                    'neutral_supported':self.core.eyes.enabled and self.core.eyes.firmware_version in {'0.5', '0.6', '0.7', '0.8', '0.9', '0.10','0.11','0.12','0.13'},
+                    'position_feedback':False,'vertical_enabled':self.core.eyes.firmware_version in {'0.9','0.10','0.11','0.12','0.13'},
+                    'channels':[0,1,2,3,4,5] if self.core.eyes.firmware_version in {'0.9','0.10','0.11','0.12','0.13'} else [0,1,2,4,5]}
 
     def cancel(self):
         """Called before STOP waits for serial. Never acquire the action lock."""
@@ -132,7 +132,7 @@ class ServoMaintenance:
                 with self._state_lock:self.active=False;self.phase='off'
                 return self.snapshot()
             if not self.core.eyes.enabled:raise ServoMaintenanceError('servo_unavailable')
-            if self.core.eyes.firmware_version not in {'0.5', '0.6', '0.7', '0.8', '0.9', '0.10','0.11'}:raise ServoMaintenanceError('maintenance_firmware_unsupported')
+            if self.core.eyes.firmware_version not in {'0.5', '0.6', '0.7', '0.8', '0.9', '0.10','0.11','0.12','0.13'}:raise ServoMaintenanceError('maintenance_firmware_unsupported')
             with self._state_lock:
                 self.active=True;self.phase='positioning';self.last_error=''
                 cancelled=self._cancelled=threading.Event()
@@ -142,7 +142,7 @@ class ServoMaintenance:
             if self.core.eyes.firmware_mode=='STOP':self._step(self.core.eyes.start,cancelled)
             self._step(self.core.eyes.interaction,cancelled)
             self._step(self.core.eyes.neutral,cancelled)
-            settle=max(self.settle_seconds,3.5) if self.core.eyes.firmware_version in {'0.9','0.10','0.11'} and self.settle_seconds>0 else self.settle_seconds
+            settle=max(self.settle_seconds,3.5) if self.core.eyes.firmware_version in {'0.9','0.10','0.11','0.12','0.13'} and self.settle_seconds>0 else self.settle_seconds
             if cancelled.wait(settle):raise ServoMaintenanceError('maintenance_interrupted')
             with self._state_lock:
                 if cancelled.is_set():raise ServoMaintenanceError('maintenance_interrupted')

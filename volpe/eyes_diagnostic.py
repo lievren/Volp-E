@@ -15,7 +15,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Volp-E Eyes USB diagnostic; never sends START implicitly")
     parser.add_argument("--config", default=str(Path(__file__).resolve().parents[1] / "config/pi-core.json"))
     parser.add_argument("--port", help="stable device path, COM port or auto")
-    parser.add_argument("--firmware", choices=("0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11"))
+    parser.add_argument("--firmware", choices=("0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11","0.12","0.13"))
     parser.add_argument("--simulate", action="store_true", default=None)
     parser.add_argument("--vid", type=lambda v: int(v, 0), help="USB vendor ID, decimal or 0xNNNN")
     parser.add_argument("--pid", type=lambda v: int(v, 0), help="USB product ID, decimal or 0xNNNN")

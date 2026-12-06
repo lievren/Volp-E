@@ -34,7 +34,7 @@ class ServoCalibration:
 
     @property
     def session_limit(self):
-        return 1800 if self.core.eyes.firmware_version in {'0.8','0.9','0.10','0.11'} else 600
+        return 1800 if self.core.eyes.firmware_version in {'0.8','0.9','0.10','0.11','0.12','0.13'} else 600
 
     @staticmethod
     def _valid_marks(value):
@@ -75,12 +75,12 @@ class ServoCalibration:
 
     def snapshot(self):
         with self.lock:
-            return {'supported':self.core.eyes.firmware_version in {'0.7','0.8','0.9','0.10','0.11'},'channel':3,
+            return {'supported':self.core.eyes.firmware_version in {'0.7','0.8','0.9','0.10','0.11','0.12','0.13'},'channel':3,
                     'active':self._alive(),'commanded_us':self.position,'sequence':self.sequence,
                     'session_max_seconds':self.session_limit,
                     'remaining_seconds':max(0,round(self.session_limit-2-(self.core.clock()-self.started))) if self._alive() else 0,
                     'marks':dict(self.marks),'saved':self._saved(),'position_feedback':False,
-                    'normal_motion_enabled':self.core.eyes.firmware_version in {'0.9','0.10','0.11'},'last_error':self.last_error}
+                    'normal_motion_enabled':self.core.eyes.firmware_version in {'0.9','0.10','0.11','0.12','0.13'},'last_error':self.last_error}
 
     def _request(self,command):
         maintenance=self.core.servos
@@ -117,7 +117,7 @@ class ServoCalibration:
             self.core.servos.control('release')
             with self.lock:self.session=None
             return self.snapshot()
-        if self.core.eyes.firmware_version not in {'0.7','0.8','0.9','0.10','0.11'}:raise ServoMaintenanceError('calibration_firmware_required')
+        if self.core.eyes.firmware_version not in {'0.7','0.8','0.9','0.10','0.11','0.12','0.13'}:raise ServoMaintenanceError('calibration_firmware_required')
         maintenance=self.core.servos
         if not maintenance.action_lock.acquire(False):raise ServoMaintenanceError('maintenance_busy')
         conversation=False
