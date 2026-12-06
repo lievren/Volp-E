@@ -400,3 +400,62 @@ Interface **Talk Control** avec conversation vocale, chat texte et historique de
 
 ![Talk Control Volp-E](../assets/images/progress/2026-08-19-talk-control.jpeg)
 
+
+
+## 6 décembre 2026 — Consolidation Brain Embedded et candidat Eyes V0.10
+
+### Suivi et comportement
+
+* Consolidation des modules embarqués déjà développés : Brain, mémoire SQLite,
+  hors ligne, fournisseurs IA, audio, BehaviorEngine, EyesController, bouche,
+  suivi Coral et application mobile HTTPS avec maintenance/calibration.
+* Correction périphérique exponentielle proposée à .08, centre inchangé,
+  transformée monotone, calibrations et filtres conservés.
+* Priorité des expressions protégée contre la reprise du suivi rapide après .1 s.
+* Candidat Eyes V0.10 : paupières liées au Y interpolé, gains individuels
+  prudents, clignements complets et retour à la référence courante.
+* Conflit détecté par test : décalage de paupières encore actif après LISTENING.
+  Corrigé par mémorisation de la pose affichée avant changement de mode.
+* Écritures I²C identiques évitées, sans arrêter la génération PWM du PCA9685.
+* V0.9 et ses limites conservées sur le robot ; aucun flash V0.10 à ce stade.
+
+### Audit et sécurité
+
+* Inventaire global, analyse syntaxique Python et scan heuristique de secrets
+  dans les sources et l'historique local atteignable, sans afficher de valeurs.
+* Aucun candidat de clé/token/mot de passe trouvé ; cette recherche ne prouve
+  pas l'absence de secret dans toutes les références ou tous les formats.
+* Anciens services Brain/Vision/Face confirmés inactifs, quatre Embedded actifs.
+* Installateurs historiques protégés contre écrasement d'un Brain Embedded.
+* Transport WebSocket optionnel vulnérable refusé ; REST/STT et TTS local conservés.
+* Versions de 120 distributions comparées à OSV ; avis à qualifier avec les
+  correctifs Debian, sans mise à niveau OS/Coral improvisée.
+* Chemins, adresses et SSID privés remplacés par exemples dans la documentation
+  publiée ; configuration réelle du Pi inchangée. Historique Git conservé.
+* Deux imports réellement inutiles retirés ; composants historiques gardés.
+
+### Vérifications et documentation
+
+* Première suite PC : 402 tests, 391 réussis, 11 ignorés.
+* Première suite native Pi : 402 tests, 399 réussis, 3 ignorés.
+* Tests Arduino réels contre PWM inertes : suivi, limites, clignements,
+  expressions, écoute, expiration du bail, calibration et STOP.
+* Compilation Uno du candidat corrigé : 17 366 octets flash, 921 RAM statique.
+* Mesure réelle cinq minutes sous tests : pas de perte de processus, RAM
+  disponible minimale ~108 Mio, swap presque rempli. Pas de garantie sur des jours.
+* Deux photos du robot ajoutées sans EXIF/XMP, sans retouche de son apparence.
+* Rapport détaillé : `CONSOLIDATION_2026-12-06.md` ; validation physique du
+  couplage et essai de stabilité prolongé restent à effectuer après accord.
+
+* Validation finale : PC 403 tests (392 réussis, 11 ignorés), Pi 403 tests
+  (400 réussis, 3 ignorés). Après le dernier ajustement firmware, dix tests
+  ciblés natifs passent, dont les deux harness de la source finale.
+* Le candidat V0.10 final occupe 17 366 octets flash et 921 octets RAM statique.
+  SHA-256 HEX : `96703bc9704face18d0ff2dd61453a395ce187cce454607c99f062e637ac61e3`.
+
+* Déploiement logiciel réel de la correction périphérique .08, avec firmware
+  V0.9 inchangé, sauvegarde du profil et des unités, redémarrage Core/Mobile.
+* HTTPS associé et cinq onglets vérifiés ; bouche et vision restent actives,
+  microphone et initiatives coupés, compteurs API inchangés. Suivi déjà actif
+  repris, sans erreur de sortie dans les relevés. Observation humaine du nouveau
+  couplage encore impossible tant que le candidat V0.10 n'est pas approuvé.

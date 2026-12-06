@@ -6,12 +6,70 @@
 
 <p align="center">
   <strong>Un petit compagnon robotique expressif, curieux et évolutif.</strong><br>
-  Raspberry Pi • Vision • Coral Edge TPU • Visage animé • Voix • Desktop Brain
+  Raspberry Pi 3A+ • Coral USB • Yeux mécaniques • Bouche LED Matrix • Voix
 </p>
 
 ---
 
 ## À propos
+
+### Brain Embedded — fonctionnement autonome
+
+Le cerveau Python `volpe/` fonctionne directement sur le Raspberry, avec
+mémoire SQLite, conversation cloud ou mode local, contrôle mobile HTTPS,
+yeux Arduino et bouche LED Matrix. Le PC reste un outil de développement.
+Les anciens composants sont conservés pour référence et retour arrière.
+
+Le robot utilise Eyes V0.9 avec suivi horizontal et vertical calibré. Le
+firmware V0.10 de couplage dynamique des paupières est un **candidat**, à
+flasher uniquement après accord et à valider sur la mécanique réelle.
+
+![Volp-E : yeux mécaniques, caméra et bouche LED Matrix, décembre 2026](assets/images/progress/2026-12-06-volpe-mechanical-eyes.jpg)
+
+[Vue d'ensemble du prototype sur son établi](assets/images/progress/2026-12-06-volpe-workbench.jpg).
+Copies photographiques sans métadonnées EXIF/XMP ; apparence du robot conservée.
+
+La cible embarquée actuelle est le **Raspberry Pi 3A+ (512 Mo de RAM)**.
+L'écran HDMI de 5 pouces est réservé à la bouche ; les yeux sont mécaniques.
+Le Coral est destiné à la vision et n'est pas utilisé par le rendu de la bouche.
+
+- [Analyse de l'existant et plan de migration](docs/PI_CORE_MIGRATION.md)
+- [Utilisation, configuration, tests et systemd](docs/PI_CORE_V01.md)
+- [EyesController : Arduino USB, profils V0.3/V0.4, simulation et diagnostic](docs/EYES_CONTROLLER.md)
+- [AudioManager : écoute VAD, contexte conversationnel, WAV, silence et coupure micro](docs/AUDIO_MANAGER.md)
+- [AIProvider : conversation OpenAI, faux fournisseur, budgets, interruptions et audio](docs/AI_PROVIDER.md)
+- [BehaviorEngine : priorités, initiatives prudentes, modes nuit et simulation longue durée](docs/BEHAVIOR_ENGINE.md)
+- [MemoryManager et OfflineController : mémoire SQLite, conservation et reprise réseau](docs/MEMORY_OFFLINE.md)
+- [MouthEngine V0.1 : bouche LED Matrix, démonstration, intégration et mesure sur Pi 3A+](docs/MOUTH_ENGINE.md)
+- [Déploiement progressif sur le Pi : audit, transfert isolé et tests matériels](docs/PI_DEPLOYMENT.md)
+- [Rapport des vérifications réellement effectuées et restantes](docs/DEPLOYMENT_STATUS.md)
+- [Intégration matérielle V1 : jack, Arduino, vision et démarrage autonome](docs/HARDWARE_INTEGRATION_V1.md)
+- [GazeTracker V0.1 : suivi simulé, diagnostic et intégration vision](docs/GAZE_TRACKER.md)
+- [Proposition de protocole horizontal Arduino, non appliquée](docs/GAZE_PROTOCOL_PROPOSAL.md)
+- [Rapport GazeTracker : mesures réelles sur le Pi et limites de validation](docs/GAZE_REPORT_V01.md)
+- [Interactions V1.1 : candidat Arduino, retour d'état bouche et validations restantes](docs/INTERACTIONS_V11.md)
+- [Interactions V1.1 : résultats matériels, suivi réel et préparation cloud](docs/INTERACTIONS_V11_HARDWARE_REPORT.md)
+- [Cloud et session vocale explicite avec coupure automatique du microphone](docs/CLOUD_VOICE_SESSIONS.md)
+- [Page locale pour lancer et arrêter une conversation vocale](docs/CONVERSATION_CONTROL.md)
+- [Companion V1.2 : mobile HTTPS, dialogue continu et mise en service du regard](docs/COMPANION_V12.md)
+- [Correctifs V1.2 : voix longue et limites du service cloud](docs/VOICE_FIX_V12.md)
+- [Consolidation : suivi périphérique, paupières dynamiques, audit et limites](docs/CONSOLIDATION_2026-12-06.md)
+- [Eyes V0.10 : candidat de couplage des paupières](firmware/volpe_eyes_v010/README.md)
+
+Utiliser le déploiement versionné décrit dans [PI_DEPLOYMENT](docs/PI_DEPLOYMENT.md).
+`install.sh` et `update.sh` concernent la pile historique : ils refusent désormais
+de s'exécuter lorsqu'une installation Brain Embedded est présente.
+Les adresses `192.0.2.10`, `198.51.100.20`, le compte `volpe` et le nom
+`Hotspot-Volpe` dans les exemples remplacent les paramètres privés du propriétaire.
+
+Essai local sans matériel ni dépendance Python supplémentaire (Python 3.9+) :
+
+```bash
+python3 -m unittest discover -s tests -v
+python3 -m volpe --config config/pi-core.json --text Bonjour
+```
+
+Les sections ci-dessous décrivent l'architecture historique conservée.
 
 **Volp-E** (prononcé *Volpi*) est un projet de robot compagnon construit autour d'une Raspberry Pi, d'un écran 5 pouces, d'une caméra et d'un cerveau externe optionnel sur PC.
 
