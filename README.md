@@ -20,9 +20,9 @@ mémoire SQLite, conversation cloud ou mode local, contrôle mobile HTTPS,
 yeux Arduino et bouche LED Matrix. Le PC reste un outil de développement.
 Les anciens composants sont conservés pour référence et retour arrière.
 
-Le robot utilise Eyes V0.9 avec suivi horizontal et vertical calibré. Le
-firmware V0.10 de couplage dynamique des paupières est un **candidat**, à
-flasher uniquement après accord et à valider sur la mécanique réelle.
+Le robot utilise Eyes V0.10, flashé après accord, avec suivi horizontal et
+vertical calibré. Le couplage dynamique des paupières reste à valider sur la
+mécanique réelle ; les yeux sont maintenus en STOP pendant cette mise en service.
 
 ![Volp-E : yeux mécaniques, caméra et bouche LED Matrix, décembre 2026](assets/images/progress/2026-12-06-volpe-mechanical-eyes.jpg)
 
@@ -54,7 +54,8 @@ Le Coral est destiné à la vision et n'est pas utilisé par le rendu de la bouc
 - [Companion V1.2 : mobile HTTPS, dialogue continu et mise en service du regard](docs/COMPANION_V12.md)
 - [Correctifs V1.2 : voix longue et limites du service cloud](docs/VOICE_FIX_V12.md)
 - [Consolidation : suivi périphérique, paupières dynamiques, audit et limites](docs/CONSOLIDATION_2026-12-06.md)
-- [Eyes V0.10 : candidat de couplage des paupières](firmware/volpe_eyes_v010/README.md)
+- [Eyes V0.10 : couplage des paupières et validation mécanique](firmware/volpe_eyes_v010/README.md)
+- [Flash V0.10, nettoyage réversible, environnement isolé et restauration](docs/CLEANUP_2026-12-06.md)
 
 Utiliser le déploiement versionné décrit dans [PI_DEPLOYMENT](docs/PI_DEPLOYMENT.md).
 `install.sh` et `update.sh` concernent la pile historique : ils refusent désormais

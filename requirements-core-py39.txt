@@ -1,0 +1,15 @@
+# Isolated Brain Core on the existing Pi Python 3.9 (no system-site-packages).
+# Coral and MouthEngine retain their separate existing interpreters.
+# AnyIO 4.12.1 is the last compatible line; see the cleanup report for residual
+# upstream advisories and the fixed ASCII-only provider route. No Realtime WS.
+pyserial==3.5
+httpx==0.28.1
+httpcore==1.0.9
+anyio==4.12.1
+h11==0.16.0
+certifi==2026.11.20
+idna==3.20
+sniffio==1.3.1
+typing_extensions==4.16.0
+exceptiongroup==1.3.2
+webrtcvad-wheels==2.0.14

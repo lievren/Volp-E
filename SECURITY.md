@@ -33,3 +33,9 @@ determine whether Debian backports have fixed an advisory. See
 Historical scripts and interfaces remain for compatibility. `install.sh` and
 `update.sh` refuse an installed Embedded Brain: use versioned release deployment
 instead. Never enable a second framebuffer renderer or serial port owner.
+
+The deployed Core now uses an isolated Python 3.9 environment without system
+site-packages, WebSockets, pip or setuptools. Installer wheels are retained
+separately with verified hashes. The system/Coral Python stack is preserved;
+this isolation is not an OS security upgrade. See
+[the cleanup and rollback report](docs/CLEANUP_2026-12-06.md).

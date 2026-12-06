@@ -1,5 +1,8 @@
 # Consolidation Volp-E — 6 décembre 2026
 
+Ce rapport décrit l'état avant le flash autorisé V0.10. Voir ensuite
+[le flashage et le nettoyage réversible](CLEANUP_2026-12-06.md) pour l'état actuel.
+
 ## Changements comportementaux
 
 Le suivi existant garde son pipeline Coral unique, la sélection de cible,
@@ -67,7 +70,7 @@ serveur réseau, inférence, modèle ni dépendance de rendu ajouté.
 | Critique | Aucun défaut critique exploitable confirmé dans les interfaces actuellement observées. Cela ne vaut pas certification. |
 | Élevé | Le Pi conserve une ancienne pile Debian/Python/Coral. Des dépendances héritées sont signalées par OSV ; qualification des correctifs Debian et migration à préparer sur une image de secours. Aucune mise à niveau OS ou pilote en place pendant cet audit. |
 | Élevé avant validation | Les nouveaux gains de paupières ne sont pas encore validés physiquement. Firmware candidat uniquement, pas de flash automatique. Une limite PWM respectée ne suffit pas à exclure un contact mécanique. |
-| Modéré | `websockets` antérieur à 17.4 est affecté par GHSA-6m5v-9gmr-5665. Le transport optionnel refuse maintenant ces versions avant connexion. Python 3.9 conserve REST/STT et TTS local ; le paquet corrigé est conditionné à Python >=3.10. Le Pi ne publie aucun serveur WebSocket. |
+| Modéré | `websockets` antérieur à 17.4 est affecté par GHSA-6m5v-9gmr-5665. Le transport optionnel refuse maintenant ces versions avant connexion. Python 3.9 conserve REST/STT et TTS local ; le paquet corrigé est conditionné à Python >=3.11. Le Pi ne publie aucun serveur WebSocket. |
 | Modéré | Anciennes bibliothèques système et outillage signalés par le scan des versions ; inventaire distinct de l'exploitabilité réelle, notamment pour les correctifs rétroportés Debian. |
 | Modéré | L'accès SSH et le Core loopback reposent sur la confiance envers le compte Linux. Un processus déjà exécuté sous ce compte peut utiliser l'API locale. Pas d'extension d'exposition LAN. |
 | Faible | Les anciens installateurs modifient login/affichage et utilisaient une synchronisation destructive. Ils refusent désormais une installation Embedded, mais restent réservés aux installations historiques explicitement revues. |

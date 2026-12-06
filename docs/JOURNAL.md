@@ -459,3 +459,30 @@ Interface **Talk Control** avec conversation vocale, chat texte et historique de
   microphone et initiatives coupés, compteurs API inchangés. Suivi déjà actif
   repris, sans erreur de sortie dans les relevés. Observation humaine du nouveau
   couplage encore impossible tant que le candidat V0.10 n'est pas approuvé.
+
+
+### Mise en service V0.10 et nettoyage réversible
+
+* Accord explicite reçu, servos hors tension : sauvegarde complète avant flash,
+  puis flash V0.10 vérifié en relecture. Bannière, capacités X/Y et STOP confirmés.
+* La première sauvegarde a échoué sur un dossier Wi-Fi protégé : flash bloqué,
+  copie marquée incomplète. Seconde sauvegarde avec droits de lecture suffisants,
+  sans modifier les permissions du réseau ; archive privée vérifiée.
+* Complément de sauvegarde des configurations système, modèles et base du relais.
+  Extraction temporaire et intégrité des trois bases SQLite validées ; aucune
+  donnée de production remplacée. Copies et manifests hors dépôt public.
+* 28 anciennes releases mises en quarantaine, sept références/version utiles
+  conservées ; 74 paquets du cache APT et le cache pip rangés. Aucun paquet
+  système désinstallé et aucun fichier définitivement supprimé.
+* Brain isolé dans un nouveau venv Python 3.9 sans héritage système : certificats
+  CA et idna actualisés, VAD 2.0.14 conservé, onze dépendances figées et roues
+  vérifiées. pip/setuptools/pkg_resources et WebSocket absents du runtime.
+* 161 tests réussis dans cet environnement ; six tests de quarantaine sur PC
+  et sept sur Pi ; suite PC finale 410 tests, 398 réussis, 12 ignorés.
+* Connexion TLS testée sans clé ni requête IA payante ; services et budget
+  préservés. Coral ~6,23 images/s, bouche connectée, firmware V0.10 en STOP.
+* Pré-requis websockets 17.4 corrigé : Python >=3.11 selon la fiche PyPI.
+* Debian/Python anciens et AnyIO restent à traiter ; seconde microSD non disponible,
+  migration OS différée. Aucun changement réseau, écran, audio ou pilote.
+* Validation physique du couplage encore à faire : maintien du verrou d'entretien,
+  microphone, initiatives et suivi désactivés. Rapport : `CLEANUP_2026-12-06.md`.

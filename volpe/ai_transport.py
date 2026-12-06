@@ -64,7 +64,7 @@ class HttpxTransport:
 
 def websocket_connection(model, key, timeout):
     # GHSA-6m5v-9gmr-5665: max_size/max_queue alone do not bound empty
-    # fragmented messages. Patched websockets requires Python >=3.10.
+    # fragmented messages. Patched websockets requires Python >=3.11.
     # On the Pi's Python 3.9 keep REST conversation/STT and local TTS available.
     from importlib.metadata import version, PackageNotFoundError
     try:

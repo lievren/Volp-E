@@ -1,6 +1,8 @@
-# Eyes V0.10 — candidat de couplage des paupières
+# Eyes V0.10 — couplage des paupières, validation mécanique restante
 
-**Non flashé et non validé mécaniquement.** V0.9 reste la version du robot.
+**Flashé après accord le 6 décembre 2026 ; non validé mécaniquement.**
+Version, capacités X/Y et STOP confirmés sur l'Uno, sans START ni mouvement.
+Le verrou d'entretien reste actif. V0.9 est conservé pour retour arrière.
 Protocole X/Y identique, bannière V0.10 ; sélectionner le profil Python `0.10`
 uniquement après flash explicitement autorisé et vérification de version.
 
