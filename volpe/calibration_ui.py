@@ -23,7 +23,7 @@ HTML='''<section id="calibration-panel" class="card" role="tabpanel" aria-labell
 SCRIPT=r'''
 let calSession=null,calState=null,calBusy=false,calDue=0,calStepDue=0,calReading=false,calKeepPromise=null,calEpoch=0,calLastAck=0,calOnline=false,calRecovering=false;
 Object.assign(ERROR_LABELS,{calibration_firmware_required:'La calibration nécessite le firmware Eyes V0.7 validé et installé.',calibration_busy:'Une calibration est déjà en cours. Arrête-la avant de changer de mode.',calibration_expired:'Session expirée : le maintien est coupé par le firmware. Recommence avec le servo désaccouplé.',calibration_session_invalid:'Cette page ne possède plus la session de calibration.',calibration_sequence:'Étape périmée : aucune répétition automatique. Arrête et vérifie la position.',calibration_marks_invalid:'Il faut trois positions distinctes dans l’ordre minimum < neutre < maximum.',calibration_unconfirmed:'Position non confirmée. Coupe l’alimentation des servos si un maintien subsiste.'});
-function calButtons(){const ready=calOnline&&auth?.authenticated&&!calBusy&&!calRecovering,supported=calState?.supported;
+function calButtons(){const ready=calOnline&&auth?.authenticated&&!calBusy&&!calRecovering&&(typeof last==='undefined'||!last?.sleep?.active),supported=calState?.supported;
  $('cal-begin').disabled=!ready||!supported||calState?.active||!$('cal-unloaded').checked||!$('cal-initial').validity.valid||$('cal-initial').value==='';
  $('cal-stop').disabled=!auth?.authenticated;
  $('cal-recover').disabled=calRecovering;

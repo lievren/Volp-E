@@ -522,3 +522,17 @@ Interface **Talk Control** avec conversation vocale, chat texte et historique de
   fonctionnels. V0.13 retenue comme référence ; V0.12 conservée pour retour arrière.
   Une temporisation USB a été récupérée, puis deux minutes surveillées sans
   nouvelle erreur ; le rapport conserve cet incident et ses limites.
+
+### Mode veille et réveil — V0.14, 6 décembre 2026
+
+* Bouton dans Conversation : fermeture des quatre paupières à leurs repères de
+  clignement, immobilité jusqu'au réveil explicite, suivi et micro suspendus.
+* Verrou Python persistant et état firmware SLEEP ; refus des animations et du
+  suivi, STOP prioritaire. Réveil sans ouverture automatique du microphone.
+* Flash V0.14 autorisé avec servos branchés, STOP préalable et relecture réussie.
+  Core et mobile déployés ensemble, associations et données conservées.
+* PC : 443 tests dont 25 ignorés ; tests Pi Python et C++ inertes réussis,
+  sommeil prolongé simulé et interruptions testées. Deux cycles matériels
+  sommeil/réveil confirmés par protocole, zéro commande de suivi pendant le maintien.
+* Robot laissé éveillé, hors maintenance, suivi normal et application disponibles.
+  Observation visuelle finale de l'opérateur en attente. Rapport : `SLEEP_MODE.md`.

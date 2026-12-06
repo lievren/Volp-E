@@ -58,6 +58,7 @@ class MobileGatewayTests(unittest.TestCase):
                 ('/system/state',None,{},401),
                 ('/calibration/state',None,{},401),
                 ('/calibration/control',{'action':'stop'},{},401),
+                ('/sleep/control',{'action':'sleep'},{},401),
                 ('/auth/pair',{'code':'12345678'},{'Origin':'https://evil.invalid'},403),
                 ('/',None,{'Host':'evil.invalid'},403)):
             with self.assertRaises(HTTPError) as caught:self.request(path,data,headers)
@@ -74,6 +75,8 @@ class MobileGatewayTests(unittest.TestCase):
             self.assertTrue(auth['authenticated'])
         for path,data,headers,status in (
                 ('/conversation/stop',{}, {'Cookie':token_cookie},403),
+                ('/sleep/control',{'action':'sleep'}, {'Cookie':token_cookie},403),
+                ('/sleep/control',{'action':'sleep','channel':4}, {'Cookie':token_cookie,'X-Volpe-CSRF':auth['csrf']},400),
                 ('/calibration/control',{'action':'begin','initial_us':1500,'mechanically_prepared':True},{'Cookie':token_cookie},403),
                 ('/mobile/pairing',{}, {'Cookie':token_cookie,'X-Volpe-CSRF':auth['csrf']},404),
                 ('/gaze/control',{'range_fraction':1}, {'Cookie':token_cookie,'X-Volpe-CSRF':auth['csrf']},400)):
@@ -106,6 +109,8 @@ class MobileGatewayTests(unittest.TestCase):
         try:
             with self.request('/components/state',headers=headers) as response:
                 self.assertEqual(json.load(response)['components'],'read-only')
+            for action in ('sleep','wake'):
+                with self.request('/sleep/control',{'action':action},headers) as response:self.assertEqual(json.load(response)['test'],'same-Brain')
             with self.request('/conversation/stop',{},headers) as response:
                 self.assertEqual(json.load(response)['test'],'same-Brain')
             with self.request('/calibration/state',headers=headers) as response:

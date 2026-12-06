@@ -18,7 +18,7 @@ from .mobile_auth import MobileAuth
 from .system_control import SystemControl, SystemControlError
 
 POSTS = {'/audio/session', '/conversation/stop', '/conversation/attention',
-         '/conversation/interrupt', '/interactions/stop', '/gaze/control', '/companion/gaze', '/servos/control','/calibration/control'}
+         '/conversation/interrupt', '/interactions/stop', '/gaze/control', '/companion/gaze', '/servos/control','/calibration/control','/sleep/control'}
 
 
 class MobileServer(CoreServer):
@@ -172,6 +172,8 @@ class MobileHandler(CoreHandler):
                 return self.send_json({'ok':False,'code':error.code},status)
         if self.path not in POSTS:
             return self.send_json({'ok': False}, 404)
+        if self.path=='/sleep/control' and (set(payload)!={'action'} or type(payload.get('action')) is not str or payload['action'] not in {'sleep','wake'}):
+            return self.send_json({'ok':False},400)
         if self.path=='/servos/control':
             if (type(payload.get('action')) is not str or payload.get('action') not in {'neutral','release','finish'}
                     or set(payload)!=( {'action','mechanisms_clear'} if payload.get('action')=='neutral' else {'action'})

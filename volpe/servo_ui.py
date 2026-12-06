@@ -2,7 +2,7 @@
 SCRIPT=r'''
 function servoButtons(){
  const connected=online&&auth?.authenticated,h=last?.health,maintenance=last?.servos?.active;
- $('servo-neutral').disabled=pending||!connected||last?.servos?.neutral_supported===false||!$('servo-clear').checked||last?.session.active||h?.listening.microphone_enabled||h?.listening.output_busy||h?.state!=='idle';
+ $('servo-neutral').disabled=pending||!connected||last?.servos?.neutral_supported===false||!$('servo-clear').checked||last?.sleep?.active||last?.session.active||h?.listening.microphone_enabled||h?.listening.output_busy||h?.state!=='idle';
  $('servo-release').disabled=!auth?.authenticated;
  $('servo-finish').disabled=pending||!connected||!maintenance||last?.servos?.neutral_supported===false;
  $('servo-voice-stop').disabled=!auth?.authenticated;

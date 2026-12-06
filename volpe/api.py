@@ -178,7 +178,7 @@ class CoreHandler(BaseHTTPRequestHandler):
             self.send_json({'ok': False, 'error': 'foreign origin refused'}, 403)
             return
         if self.path not in {"/chat", "/chat/interrupt", "/audio/microphone", "/audio/silent",
-                             "/behavior/initiatives", "/behavior/night", '/api/vision', '/gaze/control', '/eyes/stop', '/eyes/connect', '/audio/session', '/conversation/stop', '/conversation/attention', '/conversation/interrupt', '/interactions/stop', '/mobile/pairing', '/mobile/recovery', '/companion/gaze', '/servos/control','/calibration/control'}:
+                             "/behavior/initiatives", "/behavior/night", '/api/vision', '/gaze/control', '/eyes/stop', '/eyes/connect', '/audio/session', '/conversation/stop', '/conversation/attention', '/conversation/interrupt', '/interactions/stop', '/mobile/pairing', '/mobile/recovery', '/companion/gaze', '/servos/control','/calibration/control','/sleep/control'}:
             self.send_json({"ok": False, "error": "unknown route"}, 404)
             return
         try:
@@ -192,6 +192,9 @@ class CoreHandler(BaseHTTPRequestHandler):
             if len(body) != length:
                 raise ValueError("incomplete body")
             payload = json.loads(body)
+            if self.path=='/sleep/control':
+                if not isinstance(payload,dict) or set(payload)!={'action'} or type(payload.get('action')) is not str:raise ValueError('invalid sleep payload')
+                self.send_json({'ok':True,**self.server.core.sleep_mode.control(payload['action'])});return
             if self.path=='/calibration/control':
                 self.send_json({'ok':True,**self.server.core.calibration.control(payload)})
                 return
@@ -289,6 +292,7 @@ class CoreHandler(BaseHTTPRequestHandler):
                 self.send_json({'ok': True})
                 return
             if self.path == '/gaze/control':
+                if self.server.core.sleep_mode.active and payload.get('mode')!='STOP':raise ServoMaintenanceError('robot_sleeping')
                 if self.server.core.servos.active and payload.get('mode')!='STOP':
                     raise ServoMaintenanceError('servo_maintenance')
                 if not isinstance(payload, dict) or set(payload) - {'enabled', 'simulation', 'mode', 'target_id', 'target_point', 'resume', 'range_fraction'}:
@@ -326,6 +330,7 @@ class CoreHandler(BaseHTTPRequestHandler):
                     audio.set_silent(payload["enabled"])
                 elif payload["enabled"]:
                     with self.server.core.servos.action_lock:
+                        if self.server.core.sleep_mode.active:raise CapturePreparationError('robot_sleeping')
                         if self.server.core.servos.active:raise CapturePreparationError('servo_maintenance')
                         audio.enable_microphone()
                 else:
@@ -339,7 +344,7 @@ class CoreHandler(BaseHTTPRequestHandler):
             self.send_json({"ok": True, **result})
         except ServoMaintenanceError as exc:
             self.send_json({'ok':False,'code':exc.code,'error':'maintenance command refused'},
-                           503 if exc.code in {'servo_unavailable','servo_stop_unconfirmed','servo_neutral_unconfirmed'} else 409)
+                           503 if exc.code in {'servo_unavailable','servo_stop_unconfirmed','servo_neutral_unconfirmed','sleep_unconfirmed','sleep_state_unwritable'} else 409)
         except CapturePreparationError as exc:
             self.send_json({'ok': False, 'code': exc.code, 'error': 'capture preparation unavailable'}, 503)
         except (BusyError, VoiceSessionBusy):

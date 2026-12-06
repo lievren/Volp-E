@@ -50,8 +50,8 @@ class GazeRuntime:
         self._last_latency = None
 
     def _hardware_compatible(self):
-        return (self.eyes.firmware_version in {'0.5','0.6','0.7','0.8','0.9','0.10','0.11','0.12','0.13'}
-                and (not self.settings.vertical_enabled or self.eyes.firmware_version in {'0.9','0.10','0.11','0.12','0.13'}))
+        return (self.eyes.firmware_version in {'0.5','0.6','0.7','0.8','0.9','0.10','0.11','0.12','0.13','0.14'}
+                and (not self.settings.vertical_enabled or self.eyes.firmware_version in {'0.9','0.10','0.11','0.12','0.13','0.14'}))
 
     def start(self):
         with self._lock:
