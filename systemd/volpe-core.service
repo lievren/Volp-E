@@ -1,0 +1,28 @@
+[Unit]
+Description=Volp-E Pi Core V0.1 (opt-in foundation)
+After=network.target
+
+[Service]
+Type=simple
+User=volpe
+Group=volpe
+SupplementaryGroups=audio dialout
+WorkingDirectory=/opt/volp-e
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=-/etc/volpe/core.env
+ExecStart=/usr/bin/python3 -m volpe --config /etc/volpe/pi-core.json
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=20
+StateDirectory=volpe-core
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=volpe-core
+
+[Install]
+WantedBy=multi-user.target

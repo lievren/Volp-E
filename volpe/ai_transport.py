@@ -1,0 +1,84 @@
+"""Optional async transports, bounded replies, fixed OpenAI hosts, no redirects."""
+
+import asyncio
+import json
+import time
+import re
+
+from .ai_types import ProviderHTTPError, ProviderProtocolError, ProviderUnavailable, TurnCancelled
+
+
+async def cancellable(awaitable, cancelled, timeout):
+    task = asyncio.ensure_future(awaitable)
+    deadline = time.monotonic() + timeout
+    try:
+        while True:
+            if cancelled is not None and cancelled.is_set():
+                raise TurnCancelled("turn_interrupted")
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise ProviderUnavailable("provider_deadline")
+            done, _ = await asyncio.wait({task}, timeout=min(0.05, remaining))
+            if done:
+                if cancelled is not None and cancelled.is_set():
+                    raise TurnCancelled("turn_interrupted")
+                return task.result()
+    finally:
+        if not task.done():
+            task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+class HttpxTransport:
+    async def request(self, path, *, key, timeout, payload=None, files=None, data=None):
+        model_probe = re.fullmatch(r"/models/[A-Za-z0-9_.-]{1,100}", path) is not None
+        if path not in {"/responses", "/audio/transcriptions"} and not model_probe:
+            raise ValueError("unsupported OpenAI route")
+        try:
+            import httpx
+        except ImportError:
+            raise ProviderUnavailable("install_requirements_ai") from None
+        try:
+            async with httpx.AsyncClient(timeout=timeout, follow_redirects=False, trust_env=False,
+                                        limits=httpx.Limits(max_connections=2, max_keepalive_connections=0)) as client:
+                async with client.stream("GET" if model_probe else "POST", "https://api.openai.com/v1" + path,
+                        headers={"Authorization": "Bearer " + key}, json=payload, files=files, data=data) as response:
+                    if response.status_code != 200:
+                        value = response.headers.get("retry-after", "0")
+                        delay = float(value) if value.replace(".", "", 1).isdigit() else 0
+                        raise ProviderHTTPError(response.status_code, min(delay, 5.0))
+                    body = bytearray()
+                    async for chunk in response.aiter_bytes(chunk_size=4096):
+                        body.extend(chunk)
+                        if len(body) > 65536:
+                            raise ProviderProtocolError("provider_response_too_large")
+                    result = json.loads(body)
+                    if not isinstance(result, dict):
+                        raise ProviderProtocolError("provider_response_not_object")
+                    return result
+        except (httpx.TimeoutException, httpx.NetworkError):
+            raise ProviderUnavailable("provider_network_error") from None
+        except (ValueError, UnicodeError):
+            raise ProviderProtocolError("provider_invalid_json") from None
+
+
+def websocket_connection(model, key, timeout):
+    # GHSA-6m5v-9gmr-5665: max_size/max_queue alone do not bound empty
+    # fragmented messages. Patched websockets requires Python >=3.10.
+    # On the Pi's Python 3.9 keep REST conversation/STT and local TTS available.
+    from importlib.metadata import version, PackageNotFoundError
+    try:
+        installed = version('websockets')
+        parts = tuple(int(part) for part in installed.split('.'))
+    except (PackageNotFoundError, ValueError):
+        raise ProviderUnavailable('patched_websockets_required') from None
+    if parts < (17, 4):
+        raise ProviderUnavailable('patched_websockets_required')
+    try:
+        from websockets.asyncio.client import connect
+    except ImportError:
+        raise ProviderUnavailable("install_requirements_ai") from None
+    return connect("wss://api.openai.com/v1/realtime?model=" + model,
+                   additional_headers={"Authorization": "Bearer " + key},
+                   open_timeout=timeout, close_timeout=1, max_size=1048576,
+                   max_queue=4, proxy=None)

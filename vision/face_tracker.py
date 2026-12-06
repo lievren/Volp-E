@@ -1,20 +1,24 @@
 #!/usr/bin/env python3
 import os
+import json
+import math
 import sys
 import time
+import uuid
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-BRAIN_URL = "http://127.0.0.1:8765/api/vision"
-MODELS_DIR = ROOT / "models"
+BRAIN_URL = os.environ.get("VOLPE_BRAIN_URL", "http://127.0.0.1:8765/api/vision")
+MODELS_DIR = Path(os.environ.get("VOLPE_MODELS_DIR", str(ROOT / "models")))
 DEFAULT_MODEL = MODELS_DIR / "mobilenet_ssd_v2_coco_quant_postprocess_edgetpu.tflite"
 FALLBACK_FACE_MODEL = MODELS_DIR / "mobilenet_ssd_v2_face_quant_postprocess_edgetpu.tflite"
 FRAME_SIZE = (320, 240)
 DETECT_EVERY_SECONDS = 0.16
 MIN_SCORE = 0.30
+MAX_DETECTIONS = 16
 PERSON_CLASS_ID = 0
 ROTATE_180 = True
 LATEST_FRAME = Path("/tmp/volpe-latest-frame.jpg")
@@ -30,7 +34,18 @@ def normalize_frame(frame):
     return frame
 
 
-def post_vision(face, x=0.0, y=0.0, size=0.0):
+def post_vision(face, x=0.0, y=0.0, size=0.0, observations=None):
+    if observations is not None and os.environ.get('VOLPE_VISION_STRUCTURED') == '1':
+        try:
+            request = urllib.request.Request(BRAIN_URL, data=json.dumps(observations, allow_nan=False).encode(),
+                                             headers={'Content-Type': 'application/json'})
+            with urllib.request.urlopen(request, timeout=.1) as response:
+                response.read(1024)
+            return True
+        except Exception:
+            # Preserve the legacy presence feed if upgrading the two services
+            # at different times. Gaze expires stale data rather than guessing.
+            pass
     query = urllib.parse.urlencode({
         "face": "1" if face else "0",
         "x": f"{x:.3f}",
@@ -39,6 +54,7 @@ def post_vision(face, x=0.0, y=0.0, size=0.0):
     })
     try:
         urllib.request.urlopen(f"{BRAIN_URL}?{query}", timeout=0.1).close()
+        return False
     except Exception:
         pass
 
@@ -108,6 +124,8 @@ def make_coral_detector():
     if not model_path.exists():
         raise RuntimeError(f"Missing EdgeTPU model: {model_path}")
     person_only = model_path.name != FALLBACK_FACE_MODEL.name
+    metadata_kind = ('person' if model_path.name == DEFAULT_MODEL.name else
+                     'face' if model_path.name == FALLBACK_FACE_MODEL.name else None)
 
     from pycoral.adapters import common
     from pycoral.adapters import detect as coral_detect
@@ -119,13 +137,16 @@ def make_coral_detector():
     import cv2
 
     print(f"[Volp-E vision] PyCoral detector ready: {model_path.name}", flush=True)
+    print(f"[Volp-E vision] Existing tensor input: {input_w}x{input_h}; one invoke per frame", flush=True)
 
     def detect(frame):
+        started = time.perf_counter()
         resized = cv2.resize(frame, (input_w, input_h), interpolation=cv2.INTER_LINEAR)
         common.set_input(interpreter, resized)
         interpreter.invoke()
 
         best = None
+        metadata = []
         for obj in coral_detect.get_objects(interpreter, MIN_SCORE):
             if person_only and obj.id != PERSON_CLASS_ID:
                 continue
@@ -134,10 +155,21 @@ def make_coral_detector():
             ymin = bbox.ymin / input_h
             xmax = bbox.xmax / input_w
             ymax = bbox.ymax / input_h
+            box = tuple(max(0.0, min(1.0, float(v))) for v in (xmin, ymin, xmax, ymax))
+            score = float(obj.score)
+            if (not all(math.isfinite(float(v)) for v in (xmin, ymin, xmax, ymax, score))
+                    or box[0] >= box[2] or box[1] >= box[3]):
+                continue
+            if metadata_kind is not None:
+                metadata.append({'x': (box[0]+box[2])/2, 'y': (box[1]+box[3])/2,
+                                 'bbox': box, 'score': score, 'track_id': None, 'kind': metadata_kind})
             area = max(0.0, xmax - xmin) * max(0.0, ymax - ymin)
             weight = obj.score * area
             if best is None or weight > best[0]:
                 best = (weight, xmin, ymin, xmax, ymax)
+
+        detect.latest_detections = tuple(sorted(metadata, key=lambda d: d['score'], reverse=True)[:MAX_DETECTIONS])
+        detect.inference_ms = (time.perf_counter()-started)*1000
 
         if best is None:
             return None
@@ -148,6 +180,10 @@ def make_coral_detector():
         size = max(xmax - xmin, ymax - ymin)
         return center_x, center_y, size
 
+    detect.latest_detections = ()
+    detect.inference_ms = 0.0
+    detect.source = 'coral-' + metadata_kind if metadata_kind else 'coral-unsupported'
+    detect.input_size = (input_w, input_h)
     return detect
 
 
@@ -175,6 +211,7 @@ def make_haar_detector():
     print("[Volp-E vision] CPU Haar detector ready", flush=True)
 
     def detect(frame):
+        started = time.perf_counter()
         gray = cv2.cvtColor(frame, cv2.COLOR_RGB2GRAY)
         gray = cv2.equalizeHist(gray)
         faces = detector.detectMultiScale(
@@ -183,6 +220,11 @@ def make_haar_detector():
             minNeighbors=4,
             minSize=(42, 42),
         )
+        detect.latest_detections = tuple({'x': (x+w/2)/FRAME_SIZE[0], 'y': (y+h/2)/FRAME_SIZE[1],
+                'bbox': (x/FRAME_SIZE[0], y/FRAME_SIZE[1], (x+w)/FRAME_SIZE[0], (y+h)/FRAME_SIZE[1]),
+                'score': None, 'track_id': None, 'kind': 'face'}
+                for x, y, w, h in list(faces)[:MAX_DETECTIONS])
+        detect.inference_ms = (time.perf_counter()-started)*1000
         if not len(faces):
             return None
         x, y, w, h = max(faces, key=lambda box: box[2] * box[3])
@@ -191,6 +233,9 @@ def make_haar_detector():
         size = max(w / FRAME_SIZE[0], h / FRAME_SIZE[1])
         return center_x, center_y, size
 
+    detect.latest_detections = ()
+    detect.inference_ms = 0.0
+    detect.source = 'haar-face'
     return detect
 
 
@@ -215,25 +260,38 @@ def main():
     last_seen = 0.0
     last_result = None
     last_frame_write = 0.0
+    stream_id = uuid.uuid4().hex
+    sequence, previous_start, measured_fps = 0, None, 0.0
 
     while True:
         start = time.monotonic()
+        if previous_start is not None:
+            instantaneous = 1/max(.001, start-previous_start)
+            measured_fps += .2*(instantaneous-measured_fps)
+        previous_start = start
         frame = read_frame()
+        capture_ms = (time.monotonic()-start)*1000
+        sequence += 1
         if frame is None:
-            post_vision(False)
+            post_vision(False, observations={'version': 1, 'seq': sequence, 'stream_id': stream_id,
+                'captured_at': start, 'detections': [], 'metrics': {'source': detect.source,
+                'inference_ms': 0, 'capture_ms': capture_ms, 'fps': measured_fps}})
             time.sleep(0.5)
             continue
         last_frame_write = maybe_write_latest_frame(frame, last_frame_write)
 
         result = detect(frame)
+        observations = {'version': 1, 'seq': sequence, 'stream_id': stream_id, 'captured_at': start,
+                        'detections': list(detect.latest_detections), 'metrics': {'source': detect.source,
+                        'inference_ms': detect.inference_ms, 'capture_ms': capture_ms, 'fps': measured_fps}}
         if result is not None:
             last_result = result
             last_seen = time.monotonic()
 
         if last_result is not None and time.monotonic() - last_seen < 1.0:
-            post_vision(True, *last_result)
+            post_vision(True, *last_result, observations=observations)
         else:
-            post_vision(False)
+            post_vision(False, observations=observations)
 
         elapsed = time.monotonic() - start
         time.sleep(max(0.02, DETECT_EVERY_SECONDS - elapsed))

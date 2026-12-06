@@ -1,0 +1,33 @@
+[Unit]
+Description=Volp-E mouth LED matrix (opt-in, Raspberry Pi 3A+)
+After=display-manager.service systemd-user-sessions.service
+ConditionPathExists=/etc/volpe/pi-core.json
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+# Must match the Brain account AND the graphical session owner for X11/Wayland.
+User=volpe
+Group=volpe
+SupplementaryGroups=video render
+WorkingDirectory=/opt/volp-e
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYGAME_HIDE_SUPPORT_PROMPT=1
+EnvironmentFile=-/etc/volpe/mouth.env
+RuntimeDirectory=volpe-mouth
+RuntimeDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/python3 -m volpe.mouth_app --config /etc/volpe/pi-core.json
+Restart=on-failure
+RestartSec=3
+RestartPreventExitStatus=78
+TimeoutStopSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=volpe-mouth
+
+[Install]
+WantedBy=graphical.target

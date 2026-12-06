@@ -1,0 +1,22 @@
+{
+  "unfinished_interaction": [
+    "On reprend notre échange sur {topic} ?",
+    "Tu as envie de poursuivre notre discussion sur {topic} ?"
+  ],
+  "unusual_event": [
+    "Un signal vient d'arriver à propos de {topic}. Tu veux qu'on regarde ?",
+    "J'ai reçu une indication sur {topic}. C'est un bon moment pour en parler ?"
+  ],
+  "activity_finished": [
+    "Tu as envie de me raconter comment s'est passé {topic} ?",
+    "Et pour {topic}, tu es content du résultat ?"
+  ],
+  "recent_question": [
+    "J'ai une petite question sur {topic}. Tu as un moment ?",
+    "Je suis curieux à propos de {topic}. On en parle un peu ?"
+  ],
+  "contextual_followup": [
+    "Tu veux qu'on reparle de {topic} ?",
+    "On revient un instant sur {topic}, si tu veux ?"
+  ]
+}

@@ -1,0 +1,2 @@
+# Optional: only needed when serial_port is configured.
+pyserial==3.5

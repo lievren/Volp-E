@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.request import urlopen
 
 
-API_STATE = "http://127.0.0.1:8765/api/state"
+API_STATE = os.environ.get("VOLPE_FACE_STATE_URL", "http://127.0.0.1:8765/api/state")
 FB_PATH = "/dev/fb0"
 SYS_FB = "/sys/class/graphics/fb0"
 FPS = 40

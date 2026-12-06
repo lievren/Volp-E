@@ -1,0 +1,24 @@
+[Unit]
+Description=Volp-E allowlisted system control request
+
+[Service]
+Type=simple
+ExecStart=/usr/local/lib/volpe-control/control.py serve
+User=root
+Group=root
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+StateDirectory=volpe-control
+StateDirectoryMode=0700
+UMask=0077
+RuntimeMaxSec=6
+MemoryMax=40M
+TasksMax=4
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/volpe-control
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=

@@ -1,0 +1,311 @@
+"""Bounded SQLite curated memory; raw conversation stays only in a short RAM deque."""
+import json
+import math
+import sqlite3
+import threading
+import time
+from collections import deque
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Optional
+from .memory_settings import KINDS, MemorySettings
+
+
+@dataclass(frozen=True)
+class MemoryEntry:
+    id: int
+    text: str
+    subject: str
+    kind: str
+    key: Optional[str]
+    created_at: float
+    updated_at: float
+    expires_at: Optional[float]
+
+
+class MemoryManager:
+    def __init__(self, path, max_items=50, history_turns=6, *, settings=None, clock=time.time):
+        if type(max_items) is not int or not 1 <= max_items <= 5000:
+            raise ValueError('max_items must be in 1..5000')
+        if type(history_turns) is not int or not 1 <= history_turns <= 20:
+            raise ValueError('history_turns must be in 1..20')
+        self.settings = settings or MemorySettings()
+        if not isinstance(self.settings, MemorySettings):
+            raise ValueError('invalid memory settings')
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self.path = Path(path)
+        self._lock = threading.RLock()
+        self._db = sqlite3.connect(str(path), check_same_thread=False, timeout=3)
+        self._db.execute('PRAGMA cache_size=-512')
+        self._db.execute('PRAGMA secure_delete=ON')
+        self._db.create_function('casefold', 1, lambda value: value.casefold(), deterministic=True)
+        self.max_items, self.clock = max_items, clock
+        self.history = deque(maxlen=history_turns * 2)
+        try:
+            self._migrate()
+            self.purge()
+        except Exception:
+            self._db.close()
+            raise
+
+    def _migrate(self):
+        schema = '''(id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL,
+            subject TEXT NOT NULL, kind TEXT NOT NULL, key TEXT,
+            created_at REAL NOT NULL, updated_at REAL NOT NULL, expires_at REAL,
+            UNIQUE(text, subject, kind))'''
+        with self._lock, self._db:
+            self._db.execute('BEGIN IMMEDIATE')
+            if self._db.execute('PRAGMA user_version').fetchone()[0] > 1:
+                raise ValueError('memory schema is newer than this software')
+            columns = {row[1] for row in self._db.execute('PRAGMA table_info(facts)')}
+            if columns and 'kind' not in columns:
+                # Copy all facts and stable IDs atomically before replacing the old schema.
+                self._db.execute('CREATE TABLE memory_migration ' + schema)
+                now = self.clock()
+                self._db.execute('''INSERT INTO memory_migration
+                    (id,text,subject,kind,created_at,updated_at,expires_at)
+                    SELECT id,text,subject,'explicit',?,?,? FROM facts''',
+                    (now, now, self._expiry('explicit', now, None)))
+                self._db.execute('DROP TABLE facts')
+                self._db.execute('ALTER TABLE memory_migration RENAME TO facts')
+            else:
+                self._db.execute('CREATE TABLE IF NOT EXISTS facts ' + schema)
+            self._db.execute('CREATE UNIQUE INDEX IF NOT EXISTS memory_keys ON facts(subject,kind,key) WHERE key IS NOT NULL')
+            self._db.execute('CREATE INDEX IF NOT EXISTS memory_expiry ON facts(expires_at)')
+            self._db.execute('PRAGMA user_version=1')
+
+    @staticmethod
+    def _validate(text, subject, kind, key):
+        if not isinstance(text, str):
+            raise ValueError('invalid memory text')
+        text = ' '.join(text.split())
+        if not text or len(text) > 2000 or subject not in ('user', 'volpe', 'general') or kind not in KINDS:
+            raise ValueError('invalid memory')
+        if key is not None:
+            if not isinstance(key, str) or not key.strip() or len(key) > 100 or any(ord(c) < 32 for c in key):
+                raise ValueError('invalid memory key')
+            key = key.strip()
+        return text, key
+
+    def _expiry(self, kind, now, ttl_days):
+        days = getattr(self.settings, kind + '_days') if ttl_days is None else ttl_days
+        if type(days) not in (int, float) or not math.isfinite(days) or not 0 <= days <= 36500:
+            raise ValueError('invalid retention days')
+        return now + days * 86400 if days else None
+
+    def _purge(self):
+        before = self._db.total_changes
+        self._db.execute('DELETE FROM facts WHERE expires_at IS NOT NULL AND expires_at<=?', (self.clock(),))
+        self._db.execute('''DELETE FROM facts WHERE id NOT IN
+            (SELECT id FROM facts ORDER BY updated_at DESC,id DESC LIMIT ?)''', (self.max_items,))
+        return self._db.total_changes - before
+
+    def purge(self):
+        with self._lock, self._db:
+            return self._purge()
+
+    def _get(self, entry_id):
+        row = self._db.execute('SELECT id,text,subject,kind,key,created_at,updated_at,expires_at FROM facts WHERE id=?',
+                               (entry_id,)).fetchone()
+        return MemoryEntry(*row) if row else None
+
+    @staticmethod
+    def _id(entry_id):
+        if type(entry_id) is not int or entry_id < 1:
+            raise ValueError('invalid memory id')
+
+    def add(self, text, *, kind='explicit', subject='user', key=None, ttl_days=None):
+        text, key = self._validate(text, subject, kind, key)
+        now = self.clock()
+        expiry = self._expiry(kind, now, ttl_days)
+        with self._lock, self._db:
+            self._purge()
+            if key is not None:
+                row = self._db.execute('SELECT id FROM facts WHERE subject=? AND kind=? AND key=?',
+                                       (subject, kind, key)).fetchone()
+                if row:
+                    self._db.execute('UPDATE facts SET text=?,updated_at=?,expires_at=? WHERE id=?', (text, now, expiry, row[0]))
+                    self.history.clear()
+                    return self._get(row[0])
+            self._db.execute('''INSERT OR IGNORE INTO facts
+                (text,subject,kind,key,created_at,updated_at,expires_at) VALUES (?,?,?,?,?,?,?)''',
+                (text, subject, kind, key, now, now, expiry))
+            row = self._db.execute('SELECT id,key FROM facts WHERE text=? AND subject=? AND kind=?',
+                                   (text, subject, kind)).fetchone()
+            if row[1] != key:
+                raise ValueError('same memory text already exists with a different key')
+            self._purge()
+            return self._get(row[0])
+
+    def remember(self, text, subject='user'):
+        """Compatible boolean API for explicit remember-that commands."""
+        text, _ = self._validate(text, subject, 'explicit', None)
+        with self._lock, self._db:
+            self._purge()
+            if self._db.execute("SELECT id FROM facts WHERE text=? AND subject=? AND kind='explicit'", (text, subject)).fetchone():
+                return False
+            now = self.clock()
+            self._db.execute('''INSERT INTO facts(text,subject,kind,created_at,updated_at,expires_at)
+                VALUES (?,?,'explicit',?,?,?)''', (text, subject, now, now, self._expiry('explicit', now, None)))
+            self._purge()
+            return True
+
+    def set_preference(self, name, value, *, ttl_days=None):
+        if name is None:
+            raise ValueError('preference name required')
+        return self.add(value, kind='preference', key=name, ttl_days=ttl_days)
+
+    def set_project(self, name, description, *, ttl_days=None):
+        if name is None:
+            raise ValueError('project name required')
+        return self.add(description, kind='project', key=name, ttl_days=ttl_days)
+
+    def add_event(self, description, *, key=None, ttl_days=None):
+        return self.add(description, kind='event', key=key, ttl_days=ttl_days)
+
+    def add_conversation(self, summary, *, key=None, ttl_days=None):
+        """Explicit curated summary, never called automatically by chat()."""
+        return self.add(summary, kind='conversation', key=key, ttl_days=ttl_days)
+
+    def get(self, entry_id):
+        self._id(entry_id)
+        with self._lock, self._db:
+            self._purge()
+            return self._get(entry_id)
+
+    def list(self, *, kind=None, subject=None, query=None, limit=50, offset=0):
+        if kind is not None and kind not in KINDS:
+            raise ValueError('invalid memory kind')
+        if subject is not None and subject not in ('user', 'volpe', 'general'):
+            raise ValueError('invalid memory subject')
+        if (type(limit) is not int or not 1 <= limit <= 100 or type(offset) is not int or offset < 0
+                or (query is not None and (not isinstance(query, str) or len(query) > 200))):
+            raise ValueError('invalid memory query')
+        clauses, values = [], []
+        for name, value in (('kind', kind), ('subject', subject)):
+            if value is not None:
+                clauses.append(name + '=?')
+                values.append(value)
+        if query is not None:
+            clauses.append('instr(casefold(text),casefold(?))>0')
+            values.append(query)
+        where = ' WHERE ' + ' AND '.join(clauses) if clauses else ''
+        with self._lock, self._db:
+            self._purge()
+            rows = self._db.execute('SELECT id,text,subject,kind,key,created_at,updated_at,expires_at FROM facts'
+                                    + where + ' ORDER BY updated_at DESC,id DESC LIMIT ? OFFSET ?', (*values, limit, offset))
+            return [MemoryEntry(*row) for row in rows]
+
+    def update(self, entry_id, text, *, ttl_days=None):
+        """Correct text; preserve expiry unless an explicit TTL is supplied."""
+        self._id(entry_id)
+        with self._lock, self._db:
+            self._purge()
+            old = self._get(entry_id)
+            if old is None:
+                raise KeyError(entry_id)
+            text, _ = self._validate(text, old.subject, old.kind, old.key)
+            now = self.clock()
+            expiry = old.expires_at if ttl_days is None else self._expiry(old.kind, now, ttl_days)
+            self._db.execute('UPDATE facts SET text=?,updated_at=?,expires_at=? WHERE id=?', (text, now, expiry, entry_id))
+            self.history.clear()
+            return self._get(entry_id)
+
+    def delete(self, entry_id):
+        self._id(entry_id)
+        with self._lock, self._db:
+            changed = self._db.execute('DELETE FROM facts WHERE id=?', (entry_id,)).rowcount == 1
+            if changed:
+                self.history.clear()
+            return changed
+
+    def clear(self, *, kind=None):
+        if kind is not None and kind not in KINDS:
+            raise ValueError('invalid memory kind')
+        with self._lock, self._db:
+            cursor = self._db.execute('DELETE FROM facts' + (' WHERE kind=?' if kind else ''), (kind,) if kind else ())
+            self.history.clear()
+            return cursor.rowcount
+
+    def facts(self):
+        """Compatible bounded projection; detailed categories use list()."""
+        with self._lock, self._db:
+            self._purge()
+            return [{'text': text, 'subject': subject} for text, subject in
+                    self._db.execute('SELECT text,subject FROM facts ORDER BY id LIMIT ?', (self.max_items,))]
+
+    def context(self):
+        result = []
+        for entry in self.list(limit=self.settings.context_items):
+            item = {'text': entry.text, 'kind': entry.kind, 'subject': entry.subject, 'key': entry.key}
+            amount = len(json.dumps(result + [item], ensure_ascii=False))
+            if amount > self.settings.context_characters:
+                continue
+            result.append(item)
+        return result
+
+    def messages(self):
+        with self._lock:
+            return list(self.history)
+
+    def record_turn(self, user, reply):
+        if any(not isinstance(text, str) or len(text) > 2000 for text in (user, reply)):
+            raise ValueError('invalid history message')
+        with self._lock:
+            self.history.extend([{'role': 'user', 'content': user}, {'role': 'assistant', 'content': reply}])
+
+    def record_assistant(self, text):
+        if not isinstance(text, str) or len(text) > 2000:
+            raise ValueError('invalid history message')
+        with self._lock:
+            self.history.append({'role': 'assistant', 'content': text})
+
+    def import_legacy(self, path):
+        path = Path(path)
+        if path.stat().st_size > 1048576:
+            raise ValueError('legacy import too large')
+        with path.open('rb') as source:
+            body = source.read(1048577)
+        if len(body) > 1048576:
+            raise ValueError('legacy import too large')
+        data = json.loads(body.decode('utf-8'))
+        if (not isinstance(data, dict) or data.get('version') != 1
+                or not isinstance(data.get('items'), list) or len(data['items']) > 5000):
+            raise ValueError('unsupported legacy memory format')
+        items = []
+        for item in data['items']:
+            if not isinstance(item, dict):
+                raise ValueError('invalid legacy memory item')
+            text, subject = item.get('text'), item.get('subject', 'general')
+            if not isinstance(text, str):
+                raise ValueError('invalid legacy memory text')
+            for prefix in ('UTILISATEUR : ', 'VOLP-E : ', 'GÉNÉRAL : ', 'G?N?RAL : '):
+                if text.startswith(prefix):
+                    text = text[len(prefix):]
+                    break
+            text, _ = self._validate(text, subject, 'explicit', None)
+            items.append((text, subject))
+        with self._lock, self._db:
+            self._purge()
+            before, now = self._db.total_changes, self.clock()
+            self._db.executemany('''INSERT OR IGNORE INTO facts
+                (text,subject,kind,created_at,updated_at,expires_at) VALUES (?,?,'explicit',?,?,?)''',
+                [(text, subject, now, now, self._expiry('explicit', now, None)) for text, subject in items])
+            inserted = self._db.total_changes - before
+            self._purge()
+            return inserted
+
+    def statistics(self):
+        """Counts and storage only; read-only and never exposes remembered content."""
+        with self._lock:
+            counts=dict(self._db.execute('SELECT kind,COUNT(*) FROM facts GROUP BY kind'))
+            pages=self._db.execute('PRAGMA page_count').fetchone()[0]
+            size=self._db.execute('PRAGMA page_size').fetchone()[0]
+            return {'available':True,'entries':sum(counts.values()),'by_kind':counts,
+                    'database_kib':round(pages*size/1024,1),'ram_history_messages':len(self.history),
+                    'max_entries':self.max_items}
+
+    def close(self):
+        with self._lock:
+            self.history.clear()
+            self._db.close()

@@ -1,0 +1,22 @@
+[Unit]
+Description=Volp-E authenticated local mobile gateway (template)
+After=network.target volpe-embedded-core.service
+
+[Service]
+Type=simple
+User=volpe
+WorkingDirectory=/home/volpe/volpe-embedded/current
+ExecStart=/usr/bin/python3 -m volpe.mobile_gateway --config /home/volpe/volpe-embedded/mobile/gateway.json
+Restart=on-failure
+RestartSec=4
+TimeoutStopSec=15
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/home/volpe/volpe-embedded/mobile
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

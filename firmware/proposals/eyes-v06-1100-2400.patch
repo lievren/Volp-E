@@ -1,0 +1,43 @@
+--- a/firmware/proposals/eyes_v06_candidate.ino
++++ b/firmware/proposals/eyes_v06_candidate.ino
+@@ -6,7 +6,7 @@
+ #include <math.h>
+ 
+ // =======================================
+-// VOLP-E EYES V0.5
++// VOLP-E EYES V0.6
+ // AUTONOMOUS LIFE ENGINE
+ // Arduino Uno + PCA9685
+ // =======================================
+@@ -25,11 +25,11 @@
+ // Limites de fonctionnement securisees
+ // Valeurs en microsecondes
+ const int MIN_US[NB] = {
+-  1300, 1660, 1320, 810, 1620
++  1100, 1660, 1320, 810, 1620
+ };
+ 
+ const int MAX_US[NB] = {
+-  2200, 2210, 1760, 1240, 2420
++  2400, 2210, 1760, 1240, 2420
+ };
+ 
+ // Centres / repos
+@@ -466,7 +466,7 @@
+     return;
+   }
+   if (strcmp(cmd, "VERSION") == 0) {
+-    Serial.println(F("VOLP-E EYES V0.5"));
++    Serial.println(F("VOLP-E EYES V0.6"));
+     return;
+   }
+   // Valider sans toucher a aucun etat, meme en STOP.
+@@ -680,7 +680,7 @@
+     pwm.setPWM(CANAL[i], 0, 4096);
+   }
+ 
+-  Serial.println(F("VOLP-E EYES V0.5"));
++  Serial.println(F("VOLP-E EYES V0.6"));
+   Serial.println(F("AUTONOMOUS LIFE ENGINE"));
+   Serial.println(F("Envoyer START"));
+ }

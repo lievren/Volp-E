@@ -1,0 +1,2 @@
+# Optional listening VAD. 2.0.14 retains Python 3.9 support and leak fixes.
+webrtcvad-wheels==2.0.14

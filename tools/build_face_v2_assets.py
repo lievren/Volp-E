@@ -7,11 +7,6 @@ from pathlib import Path
 from PIL import Image
 
 
-DEFAULT_SOURCE_ROOT = (
-    r"C:\Users\renau\OneDrive\Documents\Projets 3D\PROJET Volp-E\Visage\V1.11"
-    r"\Nouveau Visage -fixe-\Visage fixe v2"
-)
-
 ASSETS = {
     "brows_neutral": ("Visage Neutre", "Sourcils Neutre.png"),
     "eyes_neutral": ("Visage Neutre", "Regard Neutre.png"),
@@ -57,7 +52,7 @@ def make_transparent_white(image):
 
 def main():
     parser = argparse.ArgumentParser(description="Build Volp-E v2 layered face assets.")
-    parser.add_argument("--source-root", default=DEFAULT_SOURCE_ROOT)
+    parser.add_argument("--source-root", required=True)
     parser.add_argument(
         "--output-root",
         default=str(Path(__file__).resolve().parents[1] / "face" / "assets"),
@@ -92,7 +87,7 @@ def main():
             "png": f"../face-v2-png/{png_name}",
             "width": image.width,
             "height": image.height,
-            "source": str(src),
+            "source": src.relative_to(source_root).as_posix(),
         }
 
     (layer_root / "manifest.json").write_text(

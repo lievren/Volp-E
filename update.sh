@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [ -e /etc/systemd/system/volpe-embedded-core.service ]; then
+  echo "Embedded Brain detected: use the versioned embedded deployment; legacy update refused." >&2
+  exit 1
+fi
+
 if [ "$(id -u)" -ne 0 ]; then
   echo "Run with sudo: sudo ./update.sh" >&2
   exit 1

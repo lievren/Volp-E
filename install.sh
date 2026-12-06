@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# This installer owns the historical framebuffer stack and changes boot/login.
+# Never run it over the separately deployed embedded services.
+if [ -e /etc/systemd/system/volpe-embedded-core.service ]; then
+  echo "Embedded Brain detected: use tools/package_embedded.py and tools/pi_stage.py; legacy install refused." >&2
+  exit 1
+fi
+
 if [ "$(id -u)" -ne 0 ]; then
   echo "Run with sudo: sudo ./install.sh" >&2
   exit 1

@@ -1,0 +1,16 @@
+[Unit]
+Description=Volp-E local system control socket
+
+[Socket]
+ListenStream=/run/volpe-control/control.sock
+SocketUser=root
+SocketGroup=@VOLPE_GROUP@
+SocketMode=0660
+DirectoryMode=0755
+Accept=yes
+MaxConnections=4
+Backlog=4
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target
