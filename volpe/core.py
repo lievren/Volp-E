@@ -149,7 +149,7 @@ class BrainCore:
                 raise CapturePreparationError('eyes_unavailable') from None
         if self.eyes.firmware_mode == 'STOP':
             return
-        if not self.eyes.simulate and (self.gaze.simulation or self.eyes.firmware_version not in {'0.5', '0.6', '0.7', '0.8', '0.9', '0.10'}):
+        if not self.eyes.simulate and (self.gaze.simulation or self.eyes.firmware_version not in {'0.5', '0.6', '0.7', '0.8', '0.9', '0.10','0.11'}):
             raise CapturePreparationError('quiet_eyes_unsupported')
         try:
             self.eyes.listening()  # Existing intent; disables autonomous blink/gaze.
@@ -402,7 +402,7 @@ class BrainCore:
         if type(enabled) is not bool:
             raise ValueError('enabled must be boolean')
         if (not self.gaze.simulation and (not self.gaze.settings.hardware_authorized
-                                         or self.eyes.firmware_version not in {'0.5', '0.6', '0.7', '0.8', '0.9', '0.10'})):
+                                         or self.eyes.firmware_version not in {'0.5', '0.6', '0.7', '0.8', '0.9', '0.10','0.11'})):
             raise ValueError('hardware gaze not authorized')
         if enabled and self.voice_session.snapshot()['active']:
             raise BusyError('stop listening before resuming mechanical gaze')

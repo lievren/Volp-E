@@ -56,6 +56,7 @@ Le Coral est destiné à la vision et n'est pas utilisé par le rendu de la bouc
 - [Consolidation : suivi périphérique, paupières dynamiques, audit et limites](docs/CONSOLIDATION_2026-12-06.md)
 - [Eyes V0.10 : couplage des paupières et validation mécanique](firmware/volpe_eyes_v010/README.md)
 - [Flash V0.10, nettoyage réversible, environnement isolé et restauration](docs/CLEANUP_2026-12-06.md)
+- [Candidat V0.11 : essai temporaire d'ouverture des quatre paupières](docs/LID_GROUP_TEST_V011.md)
 
 Utiliser le déploiement versionné décrit dans [PI_DEPLOYMENT](docs/PI_DEPLOYMENT.md).
 `install.sh` et `update.sh` concernent la pile historique : ils refusent désormais

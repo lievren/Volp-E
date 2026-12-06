@@ -124,11 +124,11 @@ class Config:
             raise ValueError('local_tts_max_seconds must be in 20..120')
         if self.serial_baudrate != 9600:
             raise ValueError("eyes firmware requires 9600 baud")
-        if self.eyes_firmware not in {"0.3", "0.4", '0.5', '0.6', '0.7', '0.8', '0.9', '0.10'}:
-            raise ValueError("eyes_firmware must be a supported profile from 0.3 to 0.10")
-        if (self.gaze.travel_profile=='v06-expanded') != (self.eyes_firmware in {'0.6','0.7','0.8','0.9','0.10'}):
+        if self.eyes_firmware not in {"0.3", "0.4", '0.5', '0.6', '0.7', '0.8', '0.9', '0.10','0.11'}:
+            raise ValueError("eyes_firmware must be a supported profile from 0.3 to 0.11")
+        if (self.gaze.travel_profile=='v06-expanded') != (self.eyes_firmware in {'0.6','0.7','0.8','0.9','0.10','0.11'}):
             raise ValueError('Eyes V0.6 or later and expanded travel profile must be selected together')
-        if self.gaze.vertical_enabled and self.eyes_firmware not in {'0.9','0.10'}:
+        if self.gaze.vertical_enabled and self.eyes_firmware not in {'0.9','0.10','0.11'}:
             raise ValueError('vertical gaze requires the approved Eyes V0.9 profile')
         if type(self.eyes_simulation) is not bool:
             raise ValueError("eyes_simulation must be boolean")

@@ -486,3 +486,21 @@ Interface **Talk Control** avec conversation vocale, chat texte et historique de
   migration OS différée. Aucun changement réseau, écran, audio ou pilote.
 * Validation physique du couplage encore à faire : maintien du verrou d'entretien,
   microphone, initiatives et suivi désactivés. Rapport : `CLEANUP_2026-12-06.md`.
+
+
+### Préparation du test groupé des quatre paupières — candidat V0.11
+
+* Après essais verticaux réduits, 50 % puis 100 %, le propriétaire observe un
+  accompagnement léger des paupières et demande un test d'ouverture +100 µs
+  des quatre ensemble. Aucun élargissement permanent enregistré.
+* V0.10 ne permet pas cette commande : préparation de LIDCAL_100_V1 en V0.11,
+  avec axes 0/3 coupés, progression limitée, bail deux secondes, durée 30 secondes,
+  refus des commandes concurrentes et STOP prioritaire.
+* Gains de suivi .12 et limites normales conservés. Leur faible amplitude
+  contribue au résultat observé ; réserve mécanique et gain seront distingués.
+* Compilation : 18 596 octets flash, 1 024 RAM statique. Suite PC 418 tests,
+  403 réussis et 15 ignorés ; huit tests ciblés Pi réussis, dont trois harness
+  de la source Arduino avec PWM inertes et régression des fonctions V0.10.
+* HEX et profil candidats préparés, non activés ; robot V0.10 maintenu en STOP.
+  Flash en attente d'accord explicite et d'alimentation servos coupée.
+* Procédure, cibles calculées et limitations : `LID_GROUP_TEST_V011.md`.

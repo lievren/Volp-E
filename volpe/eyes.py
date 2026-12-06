@@ -24,16 +24,16 @@ BOOT_LINES = {"LIFE ENGINE READY", "AUTONOMOUS LIFE ENGINE",
 
 
 def command_table(version):
-    if version not in {"0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10"}:
-        raise ValueError("supported Eyes firmware profiles: 0.3 to 0.10")
+    if version not in {"0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11"}:
+        raise ValueError("supported Eyes firmware profiles: 0.3 to 0.11")
     table = dict(COMMANDS)
-    if version in {"0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10"}:
+    if version in {"0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11"}:
         table.update({"EXPR:" + name: "OK:EXPR" for name in EXPRESSIONS})
         table.update({"LOOK:" + name: "OK:LOOK" for name in DIRECTIONS})
-    if version in {'0.5', '0.6', '0.7', '0.8', '0.9', '0.10'}:
+    if version in {'0.5', '0.6', '0.7', '0.8', '0.9', '0.10','0.11'}:
         table.update({'CAPS': 'OK:CAPS:GAZE_X_V1', 'MODE:TRACKING': 'OK:TRACKING'})
-    if version in {'0.7','0.8','0.9','0.10'}:table['CAPS']='OK:CAPS:GAZE_X_V1,CAL3_V1'
-    if version in {'0.9','0.10'}:
+    if version in {'0.7','0.8','0.9','0.10','0.11'}:table['CAPS']='OK:CAPS:GAZE_X_V1,CAL3_V1'
+    if version in {'0.9','0.10','0.11'}:
         table['CAPS']='OK:CAPS:GAZE_X_V1,GAZE_XY_V1,CAL3_V1'
         table.update({'LOOK:UP':'OK:LOOK','LOOK:DOWN':'OK:LOOK'})
     return table
@@ -151,6 +151,8 @@ class SimulatedSerial:
         self.mode = "STOP"
         self.writes = []
         self.calibration_us=None
+        self.lid_cal_active=False
+        self.lid_cal_extension=0
         banner = "VOLP-E EYES V" + firmware_version
         ready = "LIFE ENGINE READY\nEnvoyer START pour initialiser" if firmware_version == "0.3" else "AUTONOMOUS LIFE ENGINE\nEnvoyer START"
         self._pending = bytearray((banner + "\n" + ready + "\n").encode("ascii"))
@@ -160,9 +162,24 @@ class SimulatedSerial:
             raise OSError("simulation disconnected")
         self.writes.append(data)
         command = data.decode("ascii").rstrip("\n")
-        if command == 'CAPS' and self.firmware_version in {'0.5', '0.6', '0.7', '0.8', '0.9', '0.10'}:
+        if self.firmware_version=='0.11' and command.startswith('LIDCAL:'):
+            if command=='LIDCAL:CAPS':reply='OK:LIDCAL:BOUNDED_100_V1'
+            elif command=='LIDCAL:BEGIN' and self.mode=='STOP':
+                self.lid_cal_active=True;self.lid_cal_extension=0;self.mode='CALIBRATION';reply='OK:'+command
+            elif command=='LIDCAL:BEGIN':reply='ERR:CAL_MODE'
+            elif not self.lid_cal_active:reply='ERR:CAL_INACTIVE'
+            elif command in {'LIDCAL:KEEP','LIDCAL:REST'}:
+                if command.endswith('REST'):self.lid_cal_extension=0
+                reply='OK:'+command
+            elif re.fullmatch(r'LIDCAL:OPEN:(0|[1-9][0-9]?|100)',command):
+                n=int(command.rsplit(':',1)[1])
+                if abs(n-self.lid_cal_extension)>10:reply='ERR:CAL_STEP'
+                else:self.lid_cal_extension=n;reply='OK:'+command
+            else:reply='ERR:CAL_ARG'
+        elif self.lid_cal_active and command.startswith('CAL3:'):reply='ERR:CAL_MODE'
+        elif command == 'CAPS' and self.firmware_version in {'0.5', '0.6', '0.7', '0.8', '0.9', '0.10','0.11'}:
             reply = self.commands['CAPS']
-        elif self.firmware_version in {'0.7','0.8','0.9','0.10'} and calibration_command(command):
+        elif self.firmware_version in {'0.7','0.8','0.9','0.10','0.11'} and calibration_command(command):
             if command.startswith('CAL3:BEGIN:') and self.mode=='STOP':
                 self.mode='CALIBRATION';self.calibration_us=int(command.rsplit(':',1)[1]);reply='OK:'+command
             elif self.mode!='CALIBRATION':reply='ERR:CAL_MODE'
@@ -174,12 +191,13 @@ class SimulatedSerial:
             reply = "STATUS:" + self.mode
         elif self.mode=='CALIBRATION' and command!='STOP':reply='ERR:CAL_MODE'
         elif command in {"START", "STOP"}:
+            self.lid_cal_active=False
             self.mode = "IDLE" if command == "START" else "STOP"
             reply = "OK:" + self.mode
         elif self.mode == "STOP":
             reply = "ERR:NOT_STARTED"
-        elif self.firmware_version in {'0.5', '0.6', '0.7', '0.8', '0.9', '0.10'} and gaze_command(command):
-            reply = 'OK:' + command if self.mode == 'TRACKING' and (not gaze_xy_command(command) or self.firmware_version in {'0.9','0.10'}) else 'ERR:MODE'
+        elif self.firmware_version in {'0.5', '0.6', '0.7', '0.8', '0.9', '0.10','0.11'} and gaze_command(command):
+            reply = 'OK:' + command if self.mode == 'TRACKING' and (not gaze_xy_command(command) or self.firmware_version in {'0.9','0.10','0.11'}) else 'ERR:MODE'
         elif command in self.commands:
             if command.startswith("MODE:"):
                 self.mode = command[5:]
@@ -250,6 +268,7 @@ class EyesController:
         self.status = "disconnected" if self.enabled else "disabled"
         self._intent_observer = None
         self._gaze_verified = False
+        self._lid_cal_verified = False
 
     @property
     def enabled(self):
@@ -283,6 +302,7 @@ class EyesController:
         transport, self._serial = self._serial, None
         self._firmware_verified = False
         self._gaze_verified = False
+        self._lid_cal_verified = False
         self.connected_port = None
         self.firmware_mode = None
         self.status = "disconnected" if self.enabled else "disabled"
@@ -332,9 +352,10 @@ class EyesController:
                 if reply.value == "NOT_STARTED":
                     self.firmware_mode = "STOP"
                 raise EyesFirmwareError(reply)
-            modes = {'STOP', 'IDLE', 'INTERACTION'} | ({'TRACKING'} if self.firmware_version in {'0.5', '0.6', '0.7', '0.8', '0.9', '0.10'} else set())
-            if self.firmware_version in {'0.7','0.8','0.9','0.10'}:modes.add('CALIBRATION')
-            expected = 'OK:' + command if gaze_command(command) or calibration_command(command) else self.commands[command]
+            modes = {'STOP', 'IDLE', 'INTERACTION'} | ({'TRACKING'} if self.firmware_version in {'0.5', '0.6', '0.7', '0.8', '0.9', '0.10','0.11'} else set())
+            if self.firmware_version in {'0.7','0.8','0.9','0.10','0.11'}:modes.add('CALIBRATION')
+            expected = ('OK:LIDCAL:BOUNDED_100_V1' if command=='LIDCAL:CAPS' else
+                        'OK:'+command if gaze_command(command) or calibration_command(command) or command.startswith('LIDCAL:') else self.commands[command])
             valid = reply.value in modes if command == "STATUS" and reply.kind == "STATUS" else reply.raw == expected
             if not valid:
                 raise EyesProtocolError("unexpected acknowledgement for " + command + ": " + line)
@@ -347,6 +368,8 @@ class EyesController:
                 self.firmware_mode = reply.value
             elif command == 'CAPS':
                 self._gaze_verified = True
+            elif command=='LIDCAL:CAPS':self._lid_cal_verified=True
+            elif command=='LIDCAL:BEGIN':self.firmware_mode='CALIBRATION'
             elif command.startswith(("EXPR:", "LOOK:")):
                 self.firmware_mode = "INTERACTION"
             LOGGER.debug("eyes_reply command=%s reply=%s", command, reply.raw)
@@ -411,7 +434,7 @@ class EyesController:
             try:
                 self._connect()
                 if self._command_guard is not None:self._command_guard(command)
-                if (self.firmware_version in {'0.5', '0.6', '0.7', '0.8', '0.9', '0.10'} and self.firmware_mode == 'TRACKING'
+                if (self.firmware_version in {'0.5', '0.6', '0.7', '0.8', '0.9', '0.10','0.11'} and self.firmware_mode == 'TRACKING'
                         and (command.startswith(('EXPR:', 'LOOK:')) or command == 'BLINK')):
                     self._exchange('MODE:INTERACTION')
                 response = self._exchange(command)
@@ -445,11 +468,27 @@ class EyesController:
 
     def send_calibration_intent(self,command):
         """Explicit calibration only. Never connects, resets, starts or retries."""
-        if self.firmware_version not in {'0.7','0.8','0.9','0.10'} or (command!='STOP' and not calibration_command(command)):
+        if self.firmware_version not in {'0.7','0.8','0.9','0.10','0.11'} or (command!='STOP' and not calibration_command(command)):
             raise ValueError('calibration requires approved CAL3_V1 firmware')
         with self._lock:
             if self._command_guard is not None:self._command_guard(command)
             if self.status not in {'connected','simulated'}:raise EyesConnectionError('calibration disconnected')
+            try:return self._exchange(command)
+            except EyesFirmwareError:raise
+            except Exception:
+                self._disconnect();raise
+
+    def send_lid_calibration_intent(self,command):
+        """Explicit bounded four-lid bench test; never connects or starts eyes."""
+        valid=isinstance(command,str) and command in {'LIDCAL:CAPS','LIDCAL:BEGIN','LIDCAL:KEEP','LIDCAL:REST','STOP'}
+        if isinstance(command,str) and re.fullmatch(r'LIDCAL:OPEN:(0|[1-9][0-9]?|100)',command):valid=True
+        if self.firmware_version!='0.11' or not valid:
+            raise EyesProtocolError('bounded lid test requires approved Eyes V0.11')
+        with self._lock:
+            if self._command_guard is not None:self._command_guard(command)
+            if self.status not in {'connected','simulated'}:raise EyesConnectionError('lid test disconnected')
+            if command not in {'LIDCAL:CAPS','STOP'} and not self._lid_cal_verified:
+                raise EyesProtocolError('lid capability not verified')
             try:return self._exchange(command)
             except EyesFirmwareError:raise
             except Exception:
@@ -462,9 +501,9 @@ class EyesController:
         A priority STOP may wait for one already-written command's bounded ACK;
         it invalidates all following gaze intentions before they acquire this lock.
         """
-        if self.firmware_version not in {'0.5', '0.6', '0.7', '0.8', '0.9', '0.10'}:
+        if self.firmware_version not in {'0.5', '0.6', '0.7', '0.8', '0.9', '0.10','0.11'}:
             raise EyesProtocolError('continuous gaze requires approved GAZE_X_V1 firmware; V0.4 unchanged')
-        if gaze_xy_command(command) and self.firmware_version not in {'0.9','0.10'}:
+        if gaze_xy_command(command) and self.firmware_version not in {'0.9','0.10','0.11'}:
             raise EyesProtocolError('two-axis gaze requires approved GAZE_XY_V1 firmware')
         if command not in {'CAPS', 'MODE:TRACKING', 'MODE:IDLE', 'MODE:INTERACTION'} and not gaze_command(command):
             raise ValueError('unsupported tracking intention')
