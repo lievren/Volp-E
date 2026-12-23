@@ -16,7 +16,8 @@ EXPLICIT = ('LICENSE', 'README.md', 'config/pi-core.json', 'config/personality.j
             'config/behavior_phrases.json', 'desktop-brain/phrases.json',
             'brain/volpe_brain.py', 'desktop-brain/volpe_desktop_brain.py', 'face/fb_face.py',
             'systemd/volpe-core.service', 'systemd/volpe-mouth.service', 'systemd/volpe-mobile.service',
-            'systemd/volpe-control.socket','systemd/volpe-control@.service','vision/face_tracker.py')
+            'systemd/volpe-control.socket','systemd/volpe-control@.service',
+            'systemd/volpe-vision-audit-backoff.conf','vision/face_tracker.py')
 PATTERNS = ('volpe/*.py', 'tests/test_*.py', 'requirements-*.txt', 'docs/*.md',
             'firmware/volpe_eyes_v05/*.ino',
             'firmware/volpe_eyes_v05/*.md',

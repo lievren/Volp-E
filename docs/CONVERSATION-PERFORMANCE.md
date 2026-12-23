@@ -1,0 +1,35 @@
+# Performances conversationnelles — audit du 23 décembre 2026
+
+## Mesures reproductibles
+
+`tools/pi_conversation_benchmark.py --samples 100 --output /CHEMIN_PRIVE/benchmark.json` utilise le vrai Core, une mémoire temporaire de 20 préférences synthétiques et un fournisseur factice. Aucun son, microphone, servo ou appel API. Employer le Python isolé du Core depuis la release testée. Ce benchmark ne mesure pas une conversation cloud.
+
+| Pi 3A+, 100 tours synthétiques | Avant, médiane / p95 | Après |
+|---|---|---|
+| Préparation du contexte mémoire | 5,319 / 6,737 ms | 2,337 / 2,985 ms |
+| Tour texte factice complet | 9,131 / 12,164 ms | 5,850 / 8,105 ms |
+| Fin de parole → premier son réel | Non mesuré | Non mesuré |
+| Premier token cloud | Non observable en réponse JSON complète | Non observable |
+
+Relevés réels sur le Pi, avec fournisseur factice ; la charge USB variait entre les fenêtres. Ce ne sont pas des gains mesurés sur le cloud.
+
+Comparaison appariée supplémentaire, dans le même processus et en alternant les ordres : ancien calcul 5,002 ms médiane / 6,243 ms p95 ; nouveau 2,274 / 3,375 ms. Cette mesure isole mieux la sérialisation, sans appel cloud.
+
+Optimisation réalisée : le budget de caractères du contexte est calculé en sérialisant chaque souvenir une seule fois. Même ordre, mêmes souvenirs, même limite et mêmes caractères Unicode ; suppression des sérialisations répétées de la liste entière. Le gain attendu est modeste, sans prétendre résoudre à lui seul la latence vocale.
+
+## Instrumentation sans conversations enregistrées
+
+`volpe.performance` garde au plus 128 traces monotones en RAM, dix résumés récents et les médianes/p95. Aucune phrase, aucun PCM, aucun secret. Compteurs accessibles dans Composants et via `/performance/state` (authentifié en HTTPS ; API Core seulement sur loopback). Relevé : `tools/pi_conversation_benchmark.py --report-url http://127.0.0.1:8766/performance/state --output /CHEMIN_PRIVE/latences.json`.
+
+Étapes : début VAD, confirmation, dernière trame vocale, segment prêt, STT, mémoire, contexte, requête/réponse complète, TTS, lancement du lecteur, accusé de rendu SPEAKING, retour effectif du lecteur VAD. Une valeur absente reste null. Le lancement d'aplay n'est pas la mesure acoustique du premier son ; l'accusé du renderer n'est pas un photodiagnostic. Les échantillons interrompus sont identifiés. Les mesures après rejeu synthétique et après vraies sessions ne doivent pas être agrégées pour annoncer une performance matérielle.
+
+## Décisions
+
+- Silence final 600 ms, écho 700 ms et seuils WebRTC conservés : baisser sans essai voix augmenterait les coupures et l'auto-déclenchement. La cible de retour en écoute sous 300 ms n'est donc pas actuellement garantie.
+- Capture/traitement séparés ; file de deux segments et annulation des générations obsolètes déjà présentes. Un seul dialogue et un seul lecteur ; interface HTTP indépendante. Pas de modèle local volumineux ajouté.
+- Le transport HTTP collecte actuellement une réponse JSON complète. Son `client.stream()` limite la mémoire, mais n'est pas un streaming de tokens. TTFT reste inconnu. Le traitement par phrases, la synthèse progressive et la réutilisation HTTP nécessitent une conception commune du budget, des expressions JSON et des annulations à travers la boucle asyncio ; pas de refonte spéculative dans cet audit.
+- eSpeak est lancé par réponse ; son coût réel est désormais mesurable. Ne pas garder un second moteur résident sans mesure RAM/latence justifiant ce coût.
+- Le pipeline reste demi-duplex avec le micro USB actuel, pour éviter l'écho et le bruit des servos. Arrêter depuis l'app annule la voix ; le barge-in acoustique fiable attend la validation AEC.
+- Historique court borné et souvenirs choisis conservés ; personnalité française et budgets inchangés. Une reprise après extinction dispose d'un checkpoint explicite, voir POWER-MANAGEMENT.md.
+
+Pour établir une vraie médiane/p95 : démarrer volontairement une session depuis l'app, faire au moins dix échanges courts et longs, avec pauses, interruption et perte réseau, puis exporter uniquement les statistiques. Aucun microphone n'est activé automatiquement par l'audit.

@@ -364,3 +364,14 @@ Prochaines pistes de développement :
 <p align="center">
   <strong>Volp-E est un projet expérimental en développement continu.</strong>
 </p>
+
+
+## Audit embarqué du 23 décembre 2026
+
+État matériel et limites de production : [HARDWARE-BASELINE](docs/HARDWARE-BASELINE.md).
+Résultats, sauvegardes et architecture : [SYSTEM-AUDIT](docs/SYSTEM-AUDIT.md).
+Mesures et limites : [CONVERSATION-PERFORMANCE](docs/CONVERSATION-PERFORMANCE.md).
+Extinction confirmée depuis l'application : [POWER-MANAGEMENT](docs/POWER-MANAGEMENT.md).
+Préparation audio future : [RESPEAKER-INTEGRATION](docs/RESPEAKER-INTEGRATION.md).
+Suite : [ROADMAP](docs/ROADMAP.md).
+Ces documents datés complètent les anciens rapports de déploiement ; leurs valeurs ne doivent pas être remplacées par les anciennes calibrations.
