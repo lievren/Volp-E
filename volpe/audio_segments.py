@@ -65,6 +65,9 @@ class SpeechSegment:
     voiced_ms: int
     ended_at: float
     reason: str
+    onset_at: float = None
+    confirmed_at: float = None
+    last_voice_at: float = None
 
     @property
     def duration_ms(self):
@@ -102,6 +105,7 @@ class SpeechSegmenter:
         self._silence = 0
         self.active = False
         self._draining = False
+        self.onset_at=self.confirmed_at=self.last_voice_at=None
 
     @property
     def buffered_bytes(self):
@@ -121,6 +125,9 @@ class SpeechSegmenter:
                 self.reset()
             return False, None
         if not self.active:
+            if voiced and self._onset==0:self.onset_at=now
+            elif not voiced:self.onset_at=None
+            if voiced:self.last_voice_at=now
             self._pre.append((frame, voiced))
             self._onset = self._onset + 1 if voiced else 0
             if self._onset < s.onset_frames:
@@ -129,11 +136,14 @@ class SpeechSegmenter:
             self._buffer.extend(b"".join(item for item, _ in self._pre))
             self._voiced = sum(s.frame_ms for _, flag in self._pre if flag)
             self._pre.clear()
+            if self.speech_confirmed:self.confirmed_at=now
             return True, None
         self._buffer.extend(frame)
         if voiced:
             self._voiced += s.frame_ms
             self._silence = 0
+            self.last_voice_at=now
+            if self.speech_confirmed and self.confirmed_at is None:self.confirmed_at=now
         else:
             self._silence += s.frame_ms
         if len(self._buffer) >= s.max_segment_ms * s.sample_rate * 2 // 1000:
@@ -151,7 +161,8 @@ class SpeechSegmenter:
             # Retain 200 ms tail, without sending the full end-of-turn silence.
             trim = max(0, self._silence - 200) * self.settings.sample_rate * 2 // 1000
             pcm = bytes(self._buffer[:-trim] if trim else self._buffer)
-            segment = SpeechSegment(pcm, self.settings.sample_rate, self._voiced, now, reason)
+            segment = SpeechSegment(pcm, self.settings.sample_rate, self._voiced, now, reason,
+                                    self.onset_at,self.confirmed_at,self.last_voice_at)
         elif self.active:
             self.too_short += 1
         self.reset()

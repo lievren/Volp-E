@@ -12,6 +12,7 @@ from .ai_types import TurnCancelled
 from .voice_session import VoiceSessionBusy, CapturePreparationError
 from .servo_maintenance import ServoMaintenanceError
 from .eyes import EyesError
+from .power import PowerError
 
 
 class CoreServer(ThreadingHTTPServer):
@@ -118,6 +119,8 @@ class CoreHandler(BaseHTTPRequestHandler):
         elif parsed.path == '/conversation/state':
             core = self.server.core
             self.send_json(core.companion_state())
+        elif parsed.path == '/performance/state':
+            self.send_json({'ok':True,**self.server.core.performance.snapshot()})
         elif parsed.path == '/components/state':
             self.send_json(self.server.core.components_state())
         elif parsed.path == '/system/state':
@@ -178,7 +181,7 @@ class CoreHandler(BaseHTTPRequestHandler):
             self.send_json({'ok': False, 'error': 'foreign origin refused'}, 403)
             return
         if self.path not in {"/chat", "/chat/interrupt", "/audio/microphone", "/audio/silent",
-                             "/behavior/initiatives", "/behavior/night", '/api/vision', '/gaze/control', '/eyes/stop', '/eyes/connect', '/audio/session', '/conversation/stop', '/conversation/attention', '/conversation/interrupt', '/interactions/stop', '/mobile/pairing', '/mobile/recovery', '/companion/gaze', '/servos/control','/calibration/control','/sleep/control'}:
+                             "/behavior/initiatives", "/behavior/night", '/api/vision', '/gaze/control', '/eyes/stop', '/eyes/connect', '/audio/session', '/conversation/stop', '/conversation/attention', '/conversation/interrupt', '/interactions/stop', '/mobile/pairing', '/mobile/recovery', '/companion/gaze', '/servos/control','/calibration/control','/sleep/control','/power/prepare'}:
             self.send_json({"ok": False, "error": "unknown route"}, 404)
             return
         try:
@@ -192,6 +195,11 @@ class CoreHandler(BaseHTTPRequestHandler):
             if len(body) != length:
                 raise ValueError("incomplete body")
             payload = json.loads(body)
+            if self.path=='/power/prepare':
+                if not isinstance(payload,dict) or set(payload)!={'request_id','simulate'}:raise ValueError('invalid power preparation')
+                self.send_json(self.server.core.power.prepare(payload['request_id'],payload['simulate']));return
+            if self.server.core.power.active and self.path not in {'/interactions/stop','/eyes/stop','/conversation/stop'}:
+                raise PowerError('shutdown_in_progress')
             if self.path=='/sleep/control':
                 if not isinstance(payload,dict) or set(payload)!={'action'} or type(payload.get('action')) is not str:raise ValueError('invalid sleep payload')
                 self.send_json({'ok':True,**self.server.core.sleep_mode.control(payload['action'])});return
@@ -342,6 +350,8 @@ class CoreHandler(BaseHTTPRequestHandler):
                 raise ValueError("invalid chat payload")
             result = self.server.core.chat(payload.get("text"), speak=payload.get("speak", False))
             self.send_json({"ok": True, **result})
+        except PowerError as exc:
+            self.send_json({'ok':False,'code':exc.code},503 if exc.code!='shutdown_in_progress' else 409)
         except ServoMaintenanceError as exc:
             self.send_json({'ok':False,'code':exc.code,'error':'maintenance command refused'},
                            503 if exc.code in {'servo_unavailable','servo_stop_unconfirmed','servo_neutral_unconfirmed','sleep_unconfirmed','sleep_state_unwritable'} else 409)

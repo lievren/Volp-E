@@ -47,6 +47,7 @@ class AudioManager:
             raise ValueError('local_tts_max_seconds must be in 20..120')
         self.local_tts_max_seconds = local_tts_max_seconds
         self.last_output_error = None
+        self.performance=None
         self.enabled = enabled
         self.timeout = timeout
         self.runner = runner
@@ -195,6 +196,7 @@ class AudioManager:
                     context_provider=self._context_provider, on_text=self._on_text,
                     on_utterance=self._on_utterance,
                     busy=lambda: self.output_busy() or self._busy_provider(), clock=self.clock)
+            self._listener.performance=self.performance
             self._listener.start(source_factory)
             return self._listener
 
@@ -241,6 +243,7 @@ class AudioManager:
                                              str(path), '--stdin'], text, text_mode=True, phase='preparing')
                 if result != 'spoken':
                     return result
+                if self.performance is not None:self.performance.mark("tts_ready")
                 rate, pcm = self._read_phrase(path, rates=(16000, 22050, 24000), max_seconds=self.local_tts_max_seconds)
                 if self._is_output_cancelled():
                     return 'silent' if self.silent else 'interrupted'
@@ -281,6 +284,7 @@ class AudioManager:
         process = subprocess.Popen(command, stdin=input_stream, stdout=subprocess.DEVNULL,
                                    stderr=subprocess.DEVNULL, text=text_mode)
         deadline = time.monotonic() + timeout
+        if self.performance is not None and phase=="speaking":self.performance.mark("playback_launch")
         self._notify_activity(phase)
         playback_started = time.monotonic()
         try:
@@ -326,6 +330,7 @@ class AudioManager:
             self._output_guard = before_play
             self._output_cancelled.clear()
             self._speaking.set()
+            if self.performance is not None:self.performance.mark("tts_start")
             self._notify_activity("preparing")
             if self._listener is not None:
                 self._listener.cancel_pending()
@@ -337,12 +342,14 @@ class AudioManager:
                 if recording is not None:
                     try:
                         rate, pcm = self._read_phrase(recording)
+                        if self.performance is not None:self.performance.mark("tts_ready")
                         return self._play_process(self._pcm_command(rate), pcm, sample_rate=rate)
                     except (OSError, ValueError, EOFError, wave.Error) as exc:
                         logging.getLogger(__name__).warning("local_recording_failed reason=%s", type(exc).__name__)
                 if self._synthesizer is not None and not local_only:
                     try:
                         clip = self._synthesizer.synthesize_sync(text, _OutputCancellation(self))
+                        if self.performance is not None:self.performance.mark("tts_ready")
                         if self._is_output_cancelled():
                             return "silent" if self.silent else "interrupted"
                         return self._play_process(self._pcm_command(clip.sample_rate), clip.pcm,
@@ -359,6 +366,8 @@ class AudioManager:
                             text=True, check=True, timeout=self.timeout,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             finally:
+                if self.performance is not None:
+                    self.performance.mark("playback_end");self.performance.expect_listening()
                 self._echo_until = self.clock() + self.settings.echo_tail_seconds
                 self._speaking.clear()
                 self._external_output_cancel = None

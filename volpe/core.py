@@ -22,6 +22,7 @@ from .mouth import brain_mouth_state
 from .gaze_runtime import GazeRuntime
 from .voice_session import ExplicitVoiceSession, CapturePreparationError
 from .servo_maintenance import ServoMaintenanceError
+from .power import PowerError
 
 
 class BusyError(RuntimeError):
@@ -43,6 +44,9 @@ class BrainCore:
         self._telemetry = SystemTelemetry(memory.path.parent if hasattr(memory,'path') else '.', clock)
         self.offline = provider.controller
         self.audio, self.eyes, self.clock = audio, eyes, clock
+        from .performance import ConversationPerformance
+        self.performance=ConversationPerformance(clock)
+        self.audio.performance=self.performance
         self.state = "idle"
         self._conversation = threading.Lock()
         self._interrupt_lock = threading.Lock()
@@ -62,6 +66,8 @@ class BrainCore:
         self.servos = ServoMaintenance(self)
         from .sleep_mode import SleepMode
         self.sleep_mode = SleepMode(self)
+        from .power import PowerPreparation
+        self.power=PowerPreparation(self)
         from .servo_calibration import ServoCalibration
         self.calibration=ServoCalibration(self)
         self.voice_session = ExplicitVoiceSession(self.audio, self.clock,
@@ -111,8 +117,9 @@ class BrainCore:
             from .mouth_ipc import MouthClient
             core.mouth = MouthClient(config.mouth, state_provider=core._mouth_state)
             core.audio.set_level_observer(core.mouth.set_level)
+            core.mouth.feedback_observer=core.performance.mouth_feedback
         core.gaze = GazeRuntime(core.eyes, config.gaze)
-        if core.servos.active or core.sleep_mode.active:core.gaze.control(enabled=False,mode='MANUAL')
+        if core.servos.active or core.sleep_mode.active or core.power.active:core.gaze.control(enabled=False,mode='MANUAL')
         core.eyes.set_intent_observer(core._eyes_intent)
         core.eyes.set_command_guard(core._guard_eyes_command)
         return core
@@ -120,16 +127,18 @@ class BrainCore:
     def _guard_eyes_command(self,command):
         self.servos.guard_intent(command)
         self.sleep_mode.guard(command)
+        self.power.guard(command)
 
     def _eyes_intent(self, command):
         if command=='STOP':
-            self.servos.cancel();self.sleep_mode.cancel()
+            self.servos.cancel();self.sleep_mode.cancel();self.power.cancel_motion()
         self._guard_eyes_command(command)
         if self.gaze is not None:self.gaze.note_command(command)
 
     def start_voice_session(self, *args, **kwargs):
         if not self.servos.action_lock.acquire(False):raise BusyError('maintenance busy')
         try:
+            if self.power.active:raise CapturePreparationError('shutdown_in_progress')
             if self.sleep_mode.active:raise CapturePreparationError('robot_sleeping')
             if self.servos.active:raise CapturePreparationError('servo_maintenance')
             return self.voice_session.start(*args, **kwargs)
@@ -142,6 +151,7 @@ class BrainCore:
             self._observed_at = frame['captured_at']
 
     def _quiet_eyes_before_listening(self):
+        if self.power.active:raise CapturePreparationError("shutdown_in_progress")
         if self.sleep_mode.active:raise CapturePreparationError('robot_sleeping')
         self.behavior.begin_interaction()
         if self.servos.active:raise CapturePreparationError('servo_maintenance')
@@ -183,6 +193,9 @@ class BrainCore:
         self.behavior.set_audio_phase(phase)
         if self.mouth is not None:
             self.mouth.set_state(brain_mouth_state(self.state, phase))
+            if phase=="speaking":
+                self.performance.mark("mouth_requested")
+                self.performance.expect_mouth(self.mouth.snapshot()["seq"])
 
     def _set_state(self, state):
         self.state = state
@@ -190,6 +203,7 @@ class BrainCore:
             self.mouth.set_state(self._mouth_state())
 
     def _mouth_state(self):
+        if self.power.active:return "tired"
         listening = self.audio.listening_status()
         attentive = (listening["microphone_enabled"] and listening["capture"] == "listening"
                      and listening.get("speech_active") is True)
@@ -206,7 +220,7 @@ class BrainCore:
         START enters firmware IDLE. A missing Arduino must not prevent the Brain
         and display from starting; later explicit hardware intentions can reconnect.
         """
-        if self.servos.active or self.sleep_mode.active or not self._eyes_start_on_boot:
+        if self.servos.active or self.sleep_mode.active or self.power.active or not self._eyes_start_on_boot:
             return False
         try:
             self.eyes.start()
@@ -277,20 +291,21 @@ class BrainCore:
             person_speaking=audio.get("speech_active") if fresh else None,
             quiet_since=audio.get("quiet_since") if fresh else None,
             acoustic_suppressed=bool(fresh and audio.get("acoustic_suppressed")),
-            manual_busy=self.sleep_mode.active or self.servos.active or self._conversation.locked() or self.voice_session.snapshot()['active'], output_busy=self.audio.output_busy(),
+            manual_busy=self.power.active or self.sleep_mode.active or self.servos.active or self._conversation.locked() or self.voice_session.snapshot()['active'], output_busy=self.audio.output_busy(),
             output_allowed=self.audio.enabled and not self.audio.silent)
 
     def start_behavior(self):
         self.behavior.start(self._execute_behavior, self.behavior_context)
 
     def set_initiatives(self, enabled):
+        if enabled and self.power.active:raise PowerError("shutdown_in_progress")
         if enabled and self.sleep_mode.active:raise ServoMaintenanceError('robot_sleeping')
         self.behavior.set_enabled(enabled)
         if enabled:
             self.start_behavior()
 
     def _execute_behavior(self, action):
-        if self.servos.active or self.sleep_mode.active:return False
+        if self.servos.active or self.sleep_mode.active or self.power.active:return False
         if action.kind == "mode":
             if self.voice_session.snapshot()['active']:
                 return False  # Keep the acoustic quiet pose during capture.
@@ -391,7 +406,7 @@ class BrainCore:
                  'LISTENING' if audio.get('speech_active') else 'WAITING' if session['active'] else 'IDLE')
         gaze = self.gaze.snapshot() if self.gaze is not None else {}
         return {'ok': True, 'health': health, 'session': session, 'phase': phase,
-                'usage': self.ai_usage(), 'servos': self.servos.snapshot(), 'sleep':self.sleep_mode.snapshot(),
+                'usage': self.ai_usage(), 'servos': self.servos.snapshot(), 'sleep':self.sleep_mode.snapshot(),'power':self.power.snapshot(),
                 'eyes': {'connection': self.eyes.status, 'mode': self.eyes.firmware_mode,
                          'expression': self.behavior.snapshot()['expression']},
                 'gaze': {key: gaze.get(key) for key in ('enabled', 'mode', 'phase', 'simulation',
@@ -409,6 +424,7 @@ class BrainCore:
             auth.close()
 
     def control_companion_gaze(self, enabled):
+        if self.power.active:raise PowerError("shutdown_in_progress")
         if self.sleep_mode.active:raise ServoMaintenanceError('robot_sleeping')
         if self.servos.active:raise BusyError('servo maintenance active')
         if type(enabled) is not bool:
@@ -442,11 +458,13 @@ class BrainCore:
             return {"person": {"detected": self._presence if fresh else None}}
 
     def chat(self, text, speak=False):
+        if self.power.active:raise PowerError("shutdown_in_progress")
         if self.sleep_mode.active:raise ServoMaintenanceError('robot_sleeping')
         if self.servos.active:raise BusyError('servo maintenance active')
         if not isinstance(text, str) or not text.strip() or len(text) > 2000:
             raise ValueError("text must contain 1 to 2000 characters")
         with self._interrupt_lock:
+            if self.power.active:raise PowerError("shutdown_in_progress")
             if not self._conversation.acquire(blocking=False):
                 raise BusyError("conversation already active")
             cancelled = self._turn_cancel = threading.Event()
@@ -454,6 +472,7 @@ class BrainCore:
             if self.gaze is not None:
                 self.gaze.set_interaction(True)
         started = self.clock()
+        trace=self.performance.begin("text");outcome="failed"
         self.provider.cancel_event = cancelled
         try:
             self._set_state("thinking")
@@ -470,13 +489,21 @@ class BrainCore:
             elif local_answer is not None:
                 answer, source = local_answer, "local_command"
             else:
+                self.performance.mark("context_start")
                 messages = [{"role": "system", "content": VOLPE_PERSONALITY}]
-                messages.append({"role": "system", "content": "Souvenirs: " + json.dumps(self.memory.context(), ensure_ascii=False)})
+                self.performance.mark("memory_start")
+                memories=self.memory.context()
+                self.performance.mark("memory_end")
+                messages.append({"role": "system", "content": "Souvenirs: " + json.dumps(memories, ensure_ascii=False)})
                 messages.extend(self.memory.messages())
                 messages.append({"role": "system", "content": "État capteur actuel (null = inconnu): " + json.dumps(self.context())})
                 messages.append({"role": "user", "content": text})
+                self.performance.mark("context_end")
+                self.performance.mark("request_start")
                 answer = self.provider.reply(messages)
+                self.performance.mark("response_end")
                 source = self.provider.mode
+            self.performance.provider(source)
             if cancelled.is_set():
                 raise TurnCancelled("turn_interrupted")
             expression = self.provider.last_expression if source in {"cloud", "fake"} else None
@@ -504,7 +531,10 @@ class BrainCore:
                 raise TurnCancelled("turn_interrupted")
             self.memory.record_turn(text, answer)
             logging.getLogger(__name__).info("chat_completed source=%s audio=%s elapsed_ms=%d", source, audio_status, (self.clock() - started) * 1000)
+            outcome="completed"
             return asdict(ChatResult(answer, source, audio_status))
+        except TurnCancelled:
+            outcome="cancelled";raise
         finally:
             self._autonomous_after = self.clock() + 20
             self._set_state("idle")
@@ -512,6 +542,7 @@ class BrainCore:
             if self.gaze is not None:
                 self.gaze.set_interaction(self.voice_session.snapshot()['active'])
             self._conversation.release()
+            self.performance.finish(trace,outcome)
 
     def autonomous_phrase(self, category):
         """Return a candidate only outside manual conversation and cooldown.

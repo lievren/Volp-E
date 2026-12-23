@@ -31,6 +31,8 @@ class AudioListener:
     def __init__(self, *, settings=None, device="default", vad=None, transcriber=None,
                  context_provider=ListeningContext, on_text=None, busy=lambda: False,
                  clock=time.monotonic, gate=None, on_utterance=lambda seconds: None):
+        self.performance=None
+        self._was_busy=False
         self.settings = settings or ListeningSettings()
         self.device, self.vad, self.transcriber = device, vad, transcriber
         self.context_provider, self.on_text, self.busy, self.clock = context_provider, on_text, busy, clock
@@ -233,10 +235,13 @@ class AudioListener:
                         self._utterance_confirmed = False
                         self._reset_capture.clear()
                     if self.busy():
+                        self._was_busy=True
                         self.segmenter.reset()
                         self._utterance_confirmed = False
                         self._observe_acoustic(None, suppressed=True)
                         continue
+                    if self._was_busy and self.performance is not None:self.performance.listening_ready()
+                    self._was_busy=False
                     voiced = self.vad.is_speech(frame, self.settings.sample_rate)
                     rejected_before = self.segmenter.too_long
                     started, segment = self.segmenter.feed(frame, voiced, self.clock())
@@ -297,6 +302,7 @@ class AudioListener:
                 segment, generation, revision, interlocutor = self._queue.get(timeout=0.1)
             except queue.Empty:
                 continue
+            trace=None;outcome="failed"
             try:
                 with self._lock:
                     self._cancelled = threading.Event()
@@ -313,8 +319,14 @@ class AudioListener:
                         or before_context.interlocutor_id != interlocutor):
                     self._count("busy_or_context_rejected")
                     continue
+                if self.performance is not None:
+                    trace=self.performance.begin("audio")
+                    for stage,at in (("onset",segment.onset_at),("confirmed",segment.confirmed_at),("last_voice",segment.last_voice_at),("segment_ready",segment.ended_at)):
+                        if at is not None:self.performance.mark(stage,at)
+                    self.performance.mark("stt_start")
                 self._count("transcriptions")
                 text = self.transcriber.transcribe_segment(segment, self._cancelled)
+                if self.performance is not None:self.performance.mark("stt_end")
                 if not self._valid(generation, revision) or self.busy():
                     self._count("interrupted")
                     continue
@@ -337,7 +349,9 @@ class AudioListener:
                 if self.clock() - segment.ended_at > self.settings.segment_ttl_seconds:
                     self._count("stale_dropped")
                     continue
-                if (self.on_text(text) is True and not self._stop.is_set()
+                accepted=self.on_text(text)
+                outcome="completed" if accepted else "cancelled"
+                if (accepted is True and not self._stop.is_set()
                         and revision == self._revision):
                     # TTS deliberately invalidates pending STT generations. It
                     # must not prevent this already accepted turn opening a session.
@@ -345,6 +359,7 @@ class AudioListener:
                     self._count("accepted")
                     LOGGER.info("audio_turn_accepted reason=%s duration_ms=%d", decision, segment.duration_ms)
             except TurnCancelled:
+                outcome='cancelled'
                 self._count('interrupted')
             except Exception as exc:
                 self._count("processing_errors")
@@ -356,6 +371,7 @@ class AudioListener:
                 with self._lock:
                     self._processing = False
                 self._queue.task_done()
+                if self.performance is not None:self.performance.finish(trace,outcome)
 
     def wait_idle(self, timeout=5):
         """Test/diagnostic helper; capture and processing remain asynchronous."""

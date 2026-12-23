@@ -80,6 +80,7 @@ class MouthClient(MouthControl):
         self._stop = threading.Event()
         self._thread = None
         self._connected = False
+        self.feedback_observer=None
         self._feedback = None
         self._reply_buffer = bytearray()
         self._render_history = deque(maxlen=32)
@@ -115,6 +116,7 @@ class MouthClient(MouthControl):
                 self._feedback = data
                 if not self._render_history or self._render_history[-1]['state'] != data['state']:
                     self._render_history.append({'state': data['state'], 'at': data['at']})
+            if self.feedback_observer is not None:self.feedback_observer(data)
         if len(self._reply_buffer) > MAX_PACKET:
             raise ValueError('oversized renderer feedback')
 

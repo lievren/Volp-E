@@ -55,6 +55,7 @@ class SleepMode:
             return result
 
     def control(self,action):
+        if self.core.power.active:raise ServoMaintenanceError('shutdown_in_progress')
         if type(action) is not str or action not in {'sleep','wake'}:raise ValueError('invalid sleep action')
         if self.core.eyes.firmware_version!='0.14' or not self.core.eyes.enabled:
             raise ServoMaintenanceError('sleep_firmware_required')

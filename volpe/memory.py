@@ -1,4 +1,4 @@
-"""Bounded SQLite curated memory; raw conversation stays only in a short RAM deque."""
+"""Bounded SQLite curated memory; dialogue is in RAM except an explicit bounded shutdown checkpoint."""
 import json
 import math
 import sqlite3
@@ -44,6 +44,7 @@ class MemoryManager:
         try:
             self._migrate()
             self.purge()
+            self._restore_checkpoint()
         except Exception:
             self._db.close()
             raise
@@ -125,7 +126,7 @@ class MemoryManager:
                                        (subject, kind, key)).fetchone()
                 if row:
                     self._db.execute('UPDATE facts SET text=?,updated_at=?,expires_at=? WHERE id=?', (text, now, expiry, row[0]))
-                    self.history.clear()
+                    self._clear_history()
                     return self._get(row[0])
             self._db.execute('''INSERT OR IGNORE INTO facts
                 (text,subject,kind,key,created_at,updated_at,expires_at) VALUES (?,?,?,?,?,?,?)''',
@@ -208,7 +209,7 @@ class MemoryManager:
             now = self.clock()
             expiry = old.expires_at if ttl_days is None else self._expiry(old.kind, now, ttl_days)
             self._db.execute('UPDATE facts SET text=?,updated_at=?,expires_at=? WHERE id=?', (text, now, expiry, entry_id))
-            self.history.clear()
+            self._clear_history()
             return self._get(entry_id)
 
     def delete(self, entry_id):
@@ -216,7 +217,7 @@ class MemoryManager:
         with self._lock, self._db:
             changed = self._db.execute('DELETE FROM facts WHERE id=?', (entry_id,)).rowcount == 1
             if changed:
-                self.history.clear()
+                self._clear_history()
             return changed
 
     def clear(self, *, kind=None):
@@ -224,7 +225,7 @@ class MemoryManager:
             raise ValueError('invalid memory kind')
         with self._lock, self._db:
             cursor = self._db.execute('DELETE FROM facts' + (' WHERE kind=?' if kind else ''), (kind,) if kind else ())
-            self.history.clear()
+            self._clear_history()
             return cursor.rowcount
 
     def facts(self):
@@ -235,14 +236,52 @@ class MemoryManager:
                     self._db.execute('SELECT text,subject FROM facts ORDER BY id LIMIT ?', (self.max_items,))]
 
     def context(self):
-        result = []
+        result = [];size=2  # Exact json.dumps list brackets, with its default separators.
         for entry in self.list(limit=self.settings.context_items):
             item = {'text': entry.text, 'kind': entry.kind, 'subject': entry.subject, 'key': entry.key}
-            amount = len(json.dumps(result + [item], ensure_ascii=False))
-            if amount > self.settings.context_characters:
+            amount=len(json.dumps(item,ensure_ascii=False))+(2 if result else 0)
+            if size+amount > self.settings.context_characters:
                 continue
-            result.append(item)
+            result.append(item);size+=amount
         return result
+
+    def _clear_history(self):
+        self.history.clear()
+        if self._db.execute("SELECT 1 FROM sqlite_master WHERE name='dialogue_checkpoint'").fetchone():
+            self._db.execute('DELETE FROM dialogue_checkpoint')
+
+    def _restore_checkpoint(self):
+        """Only a deliberate safe-stop checkpoint persists bounded dialogue.
+
+        Older releases ignore this separate table; no facts/schema migration.
+        Expired checkpoints are ignored; production conversation data is not purged.
+        """
+        if self.settings.shutdown_history_seconds==0:return
+        if not self._db.execute("SELECT 1 FROM sqlite_master WHERE name='dialogue_checkpoint'").fetchone():return
+        row=self._db.execute('SELECT payload,expires FROM dialogue_checkpoint WHERE id=1').fetchone()
+        if not row:return
+        if row[1]<self.clock():return
+        if not isinstance(row[0],str) or len(row[0])>262144:return
+        try:
+            messages=json.loads(row[0])
+            if not isinstance(messages,list) or len(messages)>40:raise ValueError()
+            for m in messages:
+                if (not isinstance(m,dict) or set(m)!={'role','content'} or m['role'] not in {'user','assistant'}
+                        or not isinstance(m['content'],str) or len(m['content'])>2000):raise ValueError()
+            self.history.extend(messages)
+            with self._db:self._db.execute('UPDATE dialogue_checkpoint SET expires=0 WHERE id=1')
+        except (ValueError,TypeError):return
+
+    def checkpoint_history(self,ttl_seconds=None):
+        ttl_seconds=self.settings.shutdown_history_seconds if ttl_seconds is None else ttl_seconds
+        if ttl_seconds==0:return {'messages':0,'ttl_seconds':0,'disabled':True}
+        if type(ttl_seconds) not in (int,float) or not math.isfinite(ttl_seconds) or not 60<=ttl_seconds<=604800:
+            raise ValueError('bounded history checkpoint lifetime required')
+        with self._lock,self._db:
+            self._db.execute('CREATE TABLE IF NOT EXISTS dialogue_checkpoint(id INTEGER PRIMARY KEY CHECK(id=1),payload TEXT NOT NULL,expires REAL NOT NULL)')
+            self._db.execute('INSERT OR REPLACE INTO dialogue_checkpoint VALUES(1,?,?)',
+                             (json.dumps(list(self.history),ensure_ascii=False),self.clock()+ttl_seconds))
+        return {'messages':len(self.history),'ttl_seconds':ttl_seconds}
 
     def messages(self):
         with self._lock:
