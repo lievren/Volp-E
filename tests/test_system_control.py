@@ -12,7 +12,8 @@ class ControlStoreTests(unittest.TestCase):
     def setUp(self):
         self.folder=tempfile.TemporaryDirectory();self.addCleanup(self.folder.cleanup)
         self.now=[1000.];self.boot=['boot-a'];self.run=Mock(return_value=SimpleNamespace(returncode=0))
-        self.store=ControlStore(self.folder.name,self.run,lambda:self.now[0],lambda:self.boot[0]);self.addCleanup(self.store.close)
+        self.prepare=Mock(return_value={'prepared':True,'servo_stop_confirmed':True})
+        self.store=ControlStore(self.folder.name,self.run,lambda:self.now[0],lambda:self.boot[0],self.prepare);self.addCleanup(self.store.close)
 
     def test_no_confirmation_or_unknown_inputs_cannot_schedule(self):
         for body in ({}, {'op':'execute','request_id':'a'*32},
@@ -62,8 +63,24 @@ class ControlStoreTests(unittest.TestCase):
         for i,target in enumerate(TARGETS):
             self.now[0]+=61;job=format(i,'032x');self.store.schedule(target,job,True);self.store.execute(job)
             command=self.run.call_args.args[0]
-            self.assertEqual(command,['/usr/bin/systemctl','reboot'] if target=='pi' else ['/usr/bin/systemctl','restart',TARGETS[target]])
+            expected=['/usr/bin/systemctl','poweroff','--no-block'] if target=='shutdown' else (['/usr/bin/systemctl','reboot'] if target=='pi' else ['/usr/bin/systemctl','restart',TARGETS[target]])
+            self.assertEqual(command,expected)
             if target=='pi':self.boot[0]+='-new';self.store.status()
+
+    def test_shutdown_cancels_before_any_host_action_when_preparation_fails(self):
+        self.prepare.side_effect=RuntimeError('unconfirmed STOP')
+        self.store.schedule('shutdown','a'*32);self.store.execute('a'*32)
+        self.assertEqual(self.run.call_count,1)  # Only the inert timer scheduling fake.
+        self.assertEqual(self.store.status()[0]['error'],'control_prepare_failed')
+
+    def test_shutdown_order_and_disconnect_is_never_reported_as_success(self):
+        self.store.schedule('shutdown','a'*32);self.store.execute('a'*32)
+        commands=[c.args[0] for c in self.run.call_args_list]
+        self.prepare.assert_called_once_with('a'*32)
+        self.assertEqual(commands[-3:],[['/usr/bin/systemctl','stop','volpe-embedded-vision.service','volpe-embedded-core.service'],['/usr/bin/systemctl','stop','volpe-embedded-mouth.service'],['/usr/bin/systemctl','poweroff','--no-block']])
+        self.assertEqual(self.store.status()[0]['status'],'poweroff_requested')
+        self.boot[0]='boot-b'
+        self.assertEqual(self.store.status()[0]['status'],'power_cycle_observed')
 
 class ClientTests(unittest.TestCase):
     def test_unpaired_loopback_api_cannot_restart_the_host(self):

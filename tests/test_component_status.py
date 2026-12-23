@@ -64,6 +64,11 @@ class ComponentTests(unittest.TestCase):
             connect.assert_not_called();capture.assert_not_called()
             self.assertLess(len(text),30000)
 
+    def test_stale_vision_cannot_report_old_fps_as_current(self):
+        with patch.object(self.core.gaze,'snapshot',return_value={'last_frame_age_seconds':1000.,'vision_metrics':{'fps':6.2,'source':'coral-test'},'detections':[{'kind':'person'}]}):
+            state=self.core.components_state()['vision']
+        self.assertFalse(state['fresh']);self.assertIsNone(state['fps']);self.assertIsNone(state['persons'])
+
     def test_api_returns_typed_failure_and_read_only_status(self):
         server=CoreServer(('127.0.0.1',0),self.core)
         thread=threading.Thread(target=server.serve_forever,kwargs={'poll_interval':.01});thread.start()

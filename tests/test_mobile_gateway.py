@@ -56,6 +56,8 @@ class MobileGatewayTests(unittest.TestCase):
                 ('/conversation/state',None,{},401),
                 ('/components/state',None,{},401),
                 ('/system/state',None,{},401),
+                ('/system/control',{'target':'shutdown'},{},401),
+                ('/performance/state',None,{},401),
                 ('/calibration/state',None,{},401),
                 ('/calibration/control',{'action':'stop'},{},401),
                 ('/sleep/control',{'action':'sleep'},{},401),
@@ -75,6 +77,8 @@ class MobileGatewayTests(unittest.TestCase):
             self.assertTrue(auth['authenticated'])
         for path,data,headers,status in (
                 ('/conversation/stop',{}, {'Cookie':token_cookie},403),
+                ('/system/control',{'target':'shutdown','confirmed':True},{'Cookie':token_cookie},403),
+                ('/power/prepare',{'request_id':'a'*32,'simulate':False},{'Cookie':token_cookie,'X-Volpe-CSRF':auth['csrf']},404),
                 ('/sleep/control',{'action':'sleep'}, {'Cookie':token_cookie},403),
                 ('/sleep/control',{'action':'sleep','channel':4}, {'Cookie':token_cookie,'X-Volpe-CSRF':auth['csrf']},400),
                 ('/calibration/control',{'action':'begin','initial_us':1500,'mechanically_prepared':True},{'Cookie':token_cookie},403),

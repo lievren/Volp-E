@@ -2,7 +2,7 @@
 """Root-owned socket-activated allowlist. Never imports the robot's user-writable code.
 
 Install only after review. Tests inject a temporary store and fake subprocesses.
-No network, shell, serial, firmware, arbitrary paths or arbitrary unit names.
+Only fixed loopback preparation; no shell, serial, firmware or arbitrary units.
 """
 import json
 import os
@@ -14,23 +14,36 @@ import subprocess
 import sys
 import threading
 import time
+from urllib.request import Request,build_opener,ProxyHandler,HTTPRedirectHandler
 from pathlib import Path
 
 HELPER='/usr/local/lib/volpe-control/control.py'
 DATA=Path('/var/lib/volpe-control')
 CONFIG=Path('/etc/volpe-control.json')
 TARGETS={'pi':None,'brain':'volpe-embedded-core.service','mouth':'volpe-embedded-mouth.service',
-         'vision':'volpe-embedded-vision.service','mobile':'volpe-embedded-mobile.service'}
+         'vision':'volpe-embedded-vision.service','mobile':'volpe-embedded-mobile.service','shutdown':None}
 POWER_OFF={'pi','brain','vision'}
 
 class ControlError(Exception):
     def __init__(self,code):self.code=code;super().__init__(code)
 
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):return None
+
+def prepare_shutdown(request_id):
+    request=Request('http://127.0.0.1:8766/power/prepare',data=json.dumps({'request_id':request_id,'simulate':False}).encode(),headers={'Content-Type':'application/json'})
+    with build_opener(ProxyHandler({}),NoRedirect()).open(request,timeout=25) as response:
+        data=json.loads(response.read(4097))
+    if not isinstance(data,dict) or data.get('prepared') is not True or data.get('servo_stop_confirmed') is not True:
+        raise ControlError('control_prepare_failed')
+    return data
+
 def boot_id():return Path('/proc/sys/kernel/random/boot_id').read_text().strip()
 
 class ControlStore:
-    def __init__(self,root=DATA,runner=subprocess.run,clock=time.time,boot=boot_id):
+    def __init__(self,root=DATA,runner=subprocess.run,clock=time.time,boot=boot_id,prepare=prepare_shutdown):
         self.runner,self.clock,self.boot=runner,clock,boot
+        self.prepare=prepare
         root=Path(root);root.mkdir(mode=0o700,parents=True,exist_ok=True)
         self.db=sqlite3.connect(str(root/'actions.sqlite3'),timeout=2,check_same_thread=False)
         self.lock=threading.RLock()
@@ -45,6 +58,8 @@ class ControlStore:
             self.db.execute("UPDATE actions SET status='interrupted',error='host_restarted' WHERE status='scheduled' AND boot!=?",(self.boot(),))
             self.db.execute("UPDATE actions SET status='failed',error='control_expired' WHERE status IN ('scheduled','running') AND at<?",(self.clock()-120,))
             self.db.execute("UPDATE actions SET status='failed',error='reboot_not_observed' WHERE status='reboot_requested' AND at<?",(self.clock()-120,))
+            self.db.execute("UPDATE actions SET status='power_cycle_observed',error='shutdown_completion_not_inferred' WHERE target='shutdown' AND status='poweroff_requested' AND boot!=?",(self.boot(),))
+            self.db.execute("UPDATE actions SET status='unconfirmed',error='poweroff_not_observed' WHERE status='poweroff_requested' AND at<?",(self.clock()-120,))
             rows=self.db.execute('SELECT id,target,status,at,error FROM actions ORDER BY at DESC LIMIT 10').fetchall()
         return [{'request_id':r[0],'target':r[1],'status':r[2],'at':r[3],'error':r[4]} for r in rows]
 
@@ -60,7 +75,7 @@ class ControlStore:
                 if old:
                     if old[0]!=target:raise ControlError('control_id_conflict')
                     self.db.rollback();return {'request_id':request_id,'target':target,'status':old[1],'duplicate':True}
-                if self.db.execute("SELECT 1 FROM actions WHERE status IN ('scheduled','running','reboot_requested') LIMIT 1").fetchone():
+                if self.db.execute("SELECT 1 FROM actions WHERE status IN ('scheduled','running','reboot_requested','poweroff_requested') LIMIT 1").fetchone():
                     raise ControlError('control_busy')
                 if self.db.execute('SELECT COUNT(*) FROM actions WHERE at>?',(self.clock()-60,)).fetchone()[0]>=3:
                     raise ControlError('control_rate_limited')
@@ -71,10 +86,10 @@ class ControlStore:
         command=['/usr/bin/systemd-run','--collect','--unit=volpe-control-'+request_id,'--on-active=3s',
             '--timer-property=AccuracySec=1s','--property=NoNewPrivileges=yes',
             '--property=ProtectHome=yes','--property=ProtectSystem=strict',
-            '--property=ReadWritePaths=/var/lib/volpe-control','--property=RestrictAddressFamilies=AF_UNIX',
+            '--property=ReadWritePaths=/var/lib/volpe-control','--property=RestrictAddressFamilies=AF_UNIX AF_INET',
             '--property=CapabilityBoundingSet=','--property=PrivateTmp=yes','--property=MemoryMax=40M',
             '--property=TasksMax=4',
-            '--property=RuntimeMaxSec=55s',HELPER,'execute',request_id]
+            '--property=RuntimeMaxSec=100s',HELPER,'execute',request_id]
         try:self.runner(command,check=True,capture_output=True,timeout=3)
         except (OSError,subprocess.SubprocessError):
             self._set(request_id,'failed','control_schedule_failed');raise ControlError('control_schedule_failed') from None
@@ -93,6 +108,15 @@ class ControlStore:
             if row[1]!='scheduled':self.db.rollback();return
             self.db.execute("UPDATE actions SET status='running' WHERE id=?",(request_id,));self.db.commit()
         target=row[0]
+        if target=='shutdown':
+            try:
+                self.prepare(request_id)
+                self.runner(['/usr/bin/systemctl','stop','volpe-embedded-vision.service','volpe-embedded-core.service'],check=True,capture_output=True,timeout=45)
+                self.runner(['/usr/bin/systemctl','stop','volpe-embedded-mouth.service'],check=True,capture_output=True,timeout=10)
+                self._set(request_id,'poweroff_requested')
+                self.runner(['/usr/bin/systemctl','poweroff','--no-block'],check=True,capture_output=True,timeout=3)
+            except Exception:self._set(request_id,'failed','control_prepare_failed')
+            return
         if target=='pi':self._set(request_id,'reboot_requested');command=['/usr/bin/systemctl','reboot']
         else:command=['/usr/bin/systemctl','restart',TARGETS[target]]
         try:self.runner(command,check=True,capture_output=True,timeout=45)

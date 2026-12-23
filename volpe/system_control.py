@@ -7,7 +7,7 @@ import struct
 from pathlib import Path
 
 SOCKET=Path('/run/volpe-control/control.sock')
-TARGETS={'pi','brain','mouth','vision','mobile'}
+TARGETS={'pi','brain','mouth','vision','mobile','shutdown'}
 POWER_OFF={'pi','brain','vision'}
 
 class SystemControlError(RuntimeError):
@@ -35,7 +35,7 @@ class SystemControl:
                 if not isinstance(value,dict) or type(value.get('ok')) is not bool:raise ValueError()
                 if not value['ok']:
                     code=value.get('code','')
-                    if code not in {'control_busy','control_rate_limited','control_id_conflict','control_power_off_required','control_schedule_failed','control_invalid_request','control_forbidden'}:code='control_unavailable'
+                    if code not in {'control_busy','control_rate_limited','control_id_conflict','control_power_off_required','control_schedule_failed','control_invalid_request','control_forbidden','control_prepare_failed'}:code='control_unavailable'
                     raise SystemControlError(code)
                 return value
         except (OSError,ValueError):raise SystemControlError('control_unavailable') from None

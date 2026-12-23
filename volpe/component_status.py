@@ -76,14 +76,14 @@ class SystemTelemetry:
             result['wifi_ipv4']=result['wifi_ipv4'][:4]
         except (OSError,ValueError,KeyError,subprocess.SubprocessError):pass
         try:
-            output=subprocess.run(['systemctl','show','--no-pager','--property=Id,ActiveState,SubState,MainPID',*UNITS],
+            output=subprocess.run(['systemctl','show','--no-pager','--property=Id,ActiveState,SubState,MainPID,NRestarts',*UNITS],
                                   capture_output=True,text=True,timeout=1,check=True).stdout
             for block in output.strip().split('\n\n'):
                 values=dict(line.split('=',1) for line in block.splitlines() if '=' in line)
                 unit=values.get('Id')
                 if unit not in UNITS:continue
                 item={'active':values.get('ActiveState'),'substate':values.get('SubState'),
-                      'rss_mib':None,'cpu_percent_one_core':None}
+                      'restarts':int(values.get('NRestarts',0)),'rss_mib':None,'cpu_percent_one_core':None}
                 try:
                     pid=int(values['MainPID'])
                     raw=self._read(self.proc/str(pid)/'stat').rsplit(')',1)[1].split()
@@ -106,7 +106,11 @@ def components_state(core):
     budget=getattr(cloud,'budget',None)
     limits={name:getattr(settings,name,None) for name in ('requests_per_minute','requests_per_day',
         'daily_usd','monthly_usd','per_request_usd','audio_seconds_per_day')}
+    age=gaze.get('last_frame_age_seconds')
+    fresh=isinstance(age,(float,int)) and 0<=age<=2
+    metrics=gaze.get('vision_metrics',{}) if fresh else {k:None for k in gaze.get('vision_metrics',{})}
     return {'ok':True,'generated_at':time.time(),
+        'performance':core.performance.snapshot(),
         'brain':{'state':core.state,'phase':core.companion_state()['phase'],
                  'uptime_seconds':round(max(0,core.clock()-core._started_at),1)},
         'system':core._telemetry.snapshot(),'session':core.voice_session.snapshot(),
@@ -122,9 +126,9 @@ def components_state(core):
             'simulated_commands','output_errors','last_error','detection_to_intent_seconds',
             'tracking_gain','max_speed','command_hz','filter_seconds','vertical_actuation','position_y',
             'vertical_estimated_us','vertical_range_fraction')},
-        'vision':{'frame_age_seconds':gaze.get('last_frame_age_seconds'),'frames':gaze.get('frames'),
-            'rejected_frames':gaze.get('rejected_frames'),'persons':sum(d.get('kind')=='person' for d in gaze.get('detections',[])),
-            **gaze.get('vision_metrics',{})},
+        'vision':{'fresh':fresh,'frame_age_seconds':gaze.get('last_frame_age_seconds'),'frames':gaze.get('frames'),
+            'rejected_frames':gaze.get('rejected_frames'),'persons':sum(d.get('kind')=='person' for d in gaze.get('detections',[])) if fresh else None,
+            **metrics},
         'mouth':core.mouth.status() if core.mouth else {'connected':False},
         'ai':{'configured':cloud is not None,'network':health['network'],'usage':core.ai_usage(),
               'rate':budget.rate_status() if budget is not None else None,

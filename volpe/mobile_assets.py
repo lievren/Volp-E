@@ -9,7 +9,7 @@ MANIFEST = json.dumps({'id': '/', 'name': 'Volp-E Companion', 'short_name': 'Vol
     'background_color': '#080f13', 'theme_color': '#080f13',
     'icons': [{'src': '/icon%d.png' % size, 'sizes': '%dx%d' % (size, size), 'type': 'image/png'} for size in (192,512)]}).encode()
 
-WORKER = b'''const CACHE='volpe-companion-v12-calibration-3';
+WORKER = b'''const CACHE='volpe-companion-audit-20261223';
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['/','/manifest.webmanifest','/icon192.png','/icon512.png'])).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('volpe-companion-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==self.location.origin)return;

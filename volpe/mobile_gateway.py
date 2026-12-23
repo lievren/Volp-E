@@ -87,7 +87,7 @@ class MobileHandler(CoreHandler):
             return self.send_json({'ok': False, 'error': 'pairing required'}, 401)
         if self.path=='/system/state':
             return self.send_json(self.server.system_control.status())
-        if self.path not in {'/conversation/state', '/components/state','/calibration/state'}:
+        if self.path not in {'/conversation/state', '/components/state','/calibration/state','/performance/state'}:
             return self.send_json({'ok': False}, 404)
         self._proxy()
 
@@ -113,7 +113,7 @@ class MobileHandler(CoreHandler):
             code = None
             try:
                 value=json.loads(exc.read(2048))
-                if value.get('code') in {'eyes_unavailable','quiet_eyes_unsupported','conversation_busy',
+                if value.get('code') in {'shutdown_in_progress','eyes_unavailable','quiet_eyes_unsupported','conversation_busy',
                         'servo_maintenance','servo_unavailable','maintenance_busy','maintenance_interrupted',
                         'stop_conversation_for_maintenance','maintenance_state_unwritable','maintenance_state_unreadable',
                         'maintenance_firmware_unsupported','servo_stop_unconfirmed','servo_neutral_unconfirmed',
