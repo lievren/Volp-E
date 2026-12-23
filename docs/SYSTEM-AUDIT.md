@@ -88,7 +88,7 @@ Release Core/mobile **a56ad07d9505a787fd65**, retour arrière privé **/home/ren
 | RAM disponible, médiane | 197,45 Mio | 183,95 Mio |
 | Swap utilisé, médiane | 95 Mio | 56 Mio |
 | Température, médiane | 50,75 °C | 49,4 °C |
-| Bouche, fenêtre récente | 24,919 FPS | Renderer reconnecté et frais ; pas de second lancement |
+| Bouche, fenêtre récente | 24,919 FPS | 24,924 FPS, fenêtre de 60,022 s ; pas de second lancement |
 | Vision | Erreur USB, reprises continues | Erreur USB toujours présente ; reprises arrêtées après limite, état failed explicite |
 
 Les fenêtres ne représentent pas une comparaison de charge égale : la vision est maintenant en échec contenu, les processus Core/mobile viennent de redémarrer et certaines pages auparavant swappées sont résidentes. Le premier relevé après redémarrage comporte un pic CPU de 31,4 %. Ne pas attribuer la baisse de swap à une correction prouvée de fuite. Après : RSS Core ~31,4 Mio, mobile ~24,5 Mio, bouche ~9,4 Mio plus ~18,6 Mio swappés. Pas de mesure d'interaction audio réelle dans cette mission.
@@ -96,3 +96,6 @@ Les fenêtres ne représentent pas une comparaison de charge égale : la vision 
 Le fichier versionné `systemd/volpe-vision-audit-backoff.conf` reproduit le drop-in posé sur le robot. Pour une autre installation déjà auditée : `sudo install -D -m 0644 systemd/volpe-vision-audit-backoff.conf /etc/systemd/system/volpe-embedded-vision.service.d/40-audit-backoff.conf`, puis `sudo systemctl daemon-reload`. Cela ne répare pas l'accélérateur et ne doit pas provoquer de reset USB global.
 
 À valider physiquement : récupération du Coral, suivi conjoint X/Y après récupération, échanges vocaux instrumentés avec premier son réel, ReSpeaker absent et véritable extinction autorisée. La mission logicielle n'est pas une certification matérielle complète.
+
+
+Vérifications finales : 67 fichiers de runtime publiés comparés au manifeste déployé, aucune différence ; helper root identique à la release ; aucune action système en attente. Les compteurs de mémoire par catégorie et le SHA-256 du firmware sont inchangés. Deux tests complémentaires vérifient la restauration des drop-ins/du helper et le refus d'écraser un fichier temporaire préexistant, avec systemctl simulé. Les sept tests du packager passent aussi après ajout du fichier de backoff au bundle.
