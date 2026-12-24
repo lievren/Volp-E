@@ -1,5 +1,33 @@
 # Performances conversationnelles — audit du 23 décembre 2026
 
+## Dialogue réel du 24 décembre, avant optimisation audio
+
+Sur le Pi avec Coral, huit tours audio cloud terminés et un tour annulé. Le tableau exclut le tour annulé. Les huit observations ne suffisent pas pour caractériser la longue traîne. Avec le rang supérieur utilisé ici, le p95 est le maximum. Aucun texte ni enregistrement dans ces mesures.
+
+| Durée en ms | Médiane | p95 |
+|---|---:|---:|
+| Début de parole → confirmation | 176 | 400 |
+| Dernière trame vocale → segment prêt | 600 | 602 |
+| Capture avec silence final | 3 213 | 6 423 |
+| Transcription | 874 | 1 589 |
+| Contexte, dont mémoire | 1,50 | 7,60 |
+| Mémoire seule | 1,09 | 6,75 |
+| Appel conversationnel jusqu’au JSON complet | 1 183 | 2 651 |
+| Synthèse locale avant préparation du lecteur | 228 | 634 |
+| **Dernière trame vocale → lancement du lecteur** | **3 325** | **5 292** |
+| Lancement → accusé SPEAKING | 72 | 82 |
+| Fin de lecture → reprise VAD | 713 | 723 |
+
+La cible de 2 s est dépassée avant même le premier son. La transcription et la génération cloud dominent. Les 700 ms de protection contre l’écho expliquent l’essentiel du délai de reprise. Les durées incluent des étapes imbriquées et les médianes ne s’additionnent pas. Le premier token et le son physique restent inconnus. L’API agrège toutes les traces, y compris les annulations. Pour reproduire ce tableau, filtrer `recent` sur audio, cloud et completed avant calcul, en relevant les compteurs avant et après. La liste récente contient dix entrées maximum.
+
+## Optimisations locales du 24 décembre
+
+- HTTPX 0.28.1 conserve un seul contexte TLS vérifié disponible par transport. Les requêtes concurrentes empruntent des contextes distincts. Chaque appel ferme son propre client et ses connexions. Aucune reprise de socket entre boucles asyncio. Redémarrer le Core après une mise à jour du magasin de certificats. Sur le Pi, 20 paires alternées après échauffement sans réseau donnent 54,3 → 1,6 ms de préparation médiane du client, p95 59,7 → 3,7 ms. Ce gain ne réduit ni le transit ni le temps serveur.
+- Sur Python 3.9 little-endian, le calcul RMS de la bouche passe en code natif standard avec une vue sur le PCM. Pas de changement du son. Fenêtres de 20 ms et seuil de silence identiques, erreur d’ouverture inférieure à 1/7000. Repli Python si le module manque ou dès Python 3.11. La variante Python avec deux itérateurs était plus lente et a été écartée.
+- La nouvelle durée `playback_setup` sépare la préparation du lecteur (lecture WAV, enveloppe et lancement du processus) de la synthèse. Comparer une nouvelle série de dialogues au tableau avant de conclure à un gain de bout en bout.
+
+Mesure sur le Pi avec le code candidat, dix paires alternées sur les mêmes 440 832 octets de données de test à 22 050 Hz, sans lecture sonore. Calcul de l’enveloppe complète en **178,8 ms contre 5,5 ms** de médiane. Nombre de niveaux identique et écart maximal vérifié sous 1/7000. Ne pas extrapoler à des phrases de durée différente.
+
 ## Mesures reproductibles
 
 `tools/pi_conversation_benchmark.py --samples 100 --output /CHEMIN_PRIVE/benchmark.json` utilise le vrai Core, une mémoire temporaire de 20 préférences synthétiques et un fournisseur factice. Aucun son, microphone, servo ou appel API. Employer le Python isolé du Core depuis la release testée. Ce benchmark ne mesure pas une conversation cloud.

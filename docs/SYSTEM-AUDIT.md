@@ -1,4 +1,30 @@
-# Audit système — 23 décembre 2026
+# Audit système — 23 et 24 décembre 2026
+
+## Situation actualisée le 24 décembre
+
+La panne critique de vision du 23 est résolue sur les fenêtres observées. Aucun remplacement de matériel actif ni flash. Après le changement de port puis de câble, l’inférence échouait toujours, y compris en direct sur le Pi sans hub et sur une image synthétique sans caméra. Paquets inchangés selon dpkg et empreinte du modèle identique à la sauvegarde du 6 décembre. Un redémarrage autorisé du Pi, Coral seul, a rétabli l’inférence. La cause précise reste ouverte. Le premier essai réel en direct a reçu 750 images en 120,38 s. Après reconnexion du hub Vivanco, le flux a retrouvé 6,23 images/s. L’interface USB de l’Uno est sortie du mode DFU après débranchement puis rebranchement de son câble avec les moteurs hors tension. Le Brain a vérifié la bannière V0.14 et STOP. Après remise sous tension autorisée, réveil explicite depuis la veille, suivi XY et paupières confirmés par le propriétaire.
+
+| 13 relevés par fenêtre, profil avant optimisation vocale | Suivi, 61,85 s | Dialogue, 62,90 s |
+|---|---:|---:|
+| Images supplémentaires reçues | 385 | 392 |
+| Rejets supplémentaires / erreurs de commande | 0 / 0 | 0 / 0 |
+| Commandes de suivi supplémentaires | 207 | 0, suspension pendant l’écoute |
+| Inférence médiane échantillonnée | 70,6 ms | 79,3 ms |
+| CPU global médian | 23,8 % | 29,1 % |
+| RAM disponible médiane | 188,6 Mio | 178,4 Mio |
+| Swap médian | 91,5 Mio | 95,5 Mio |
+| Température médiane | 58,0 °C | 59,6 °C |
+| Écritures SD globales sur la fenêtre | 3,09 Mio | 10,35 Mio |
+| Bouche, fenêtres voisines du journal | 24,92 FPS | 24,68 FPS |
+
+Le délai médian détection → intention échantillonné est de 127 ms en suivi. Aucune mesure optique du déplacement. Les 207 commandes incluent le maintien du mode. Les horodatages du rendu ne coïncident pas exactement avec la collecte CPU. Une réponse de télémétrie sur treize en dialogue indiquait un rendu non récent. Aucun redémarrage des quatre services. Les écritures concernent toute la carte, incluant swap et journaux. Ne pas les attribuer intégralement au son.
+
+- 🔴 Aucune panne bloquante restante sur les quatre services au contrôle.
+- 🟠 Seuil thermique logiciel atteint en conversation (`0x80008`), swap proche de sa capacité de 100 Mio et système ancien. Ventilation à vérifier avant ajout de charge. Aucune sous-tension signalée, aucune mesure électrique du hub.
+- 🟡 Surveiller les rechutes USB, la taille des journaux et la durée de reprise du micro. Répéter les mesures sur plusieurs heures. Ne pas changer les seuils thermiques.
+- 🟢 Vision, application, sortie vocale, suivi XY et coordination des paupières retrouvés. Le suivi reprend après la session vocale. La suspension pendant l’écoute évite les faux déclenchements dus aux moteurs.
+
+## État initial du 23 décembre
 
 Audit via SSH du robot réel et inspection du dépôt ; branche `codex/volpe-audit-optimization`, base GitHub/main `43542b6`. Les valeurs historiques des documents de déploiement restent datées ; la présente baseline et HARDWARE-BASELINE.md décrivent l'état mesuré aujourd'hui.
 
@@ -63,7 +89,7 @@ Diagnostic reproductible sans matériel commandé : `python3 tools/pi_runtime_au
 
 ## Viabilité et limites
 
-Le Pi 3A+ reste utilisable pour le Core léger, le rendu et un dialogue cloud à la fois ; il a peu de réserve pour empiler des moteurs locaux. La vision ne peut pas être déclarée opérationnelle aujourd'hui. Priorité à son rétablissement USB contrôlé, puis mesure conjointe dialogue + vision + bouche. zram pourrait réduire les écritures swap, mais sa migration et son coût CPU nécessitent un essai séparé avec retour arrière ; aucune configuration swap modifiée ici. État de santé SD, consommation électrique du hub et latence physique des servos non certifiés.
+Le Pi 3A+ reste viable pour un dialogue cloud, la vision Coral et le rendu simultané. La priorité sans achat est de dégager la ventilation, contrôler la température en charge et suivre les échanges swap sur la durée. Aucun achat de Coral ou de hub ne se justifie sur ces seuls relevés. Une seconde carte pour restauration et migration OS reste le premier investissement recommandé. Évaluer zram séparément avec retour arrière. État de santé SD, consommation électrique du hub et latence physique des servos non certifiés.
 
 
 ## Surveillance légère
@@ -95,7 +121,11 @@ Les fenêtres ne représentent pas une comparaison de charge égale : la vision 
 
 Le fichier versionné `systemd/volpe-vision-audit-backoff.conf` reproduit le drop-in posé sur le robot. Pour une autre installation déjà auditée : `sudo install -D -m 0644 systemd/volpe-vision-audit-backoff.conf /etc/systemd/system/volpe-embedded-vision.service.d/40-audit-backoff.conf`, puis `sudo systemctl daemon-reload`. Cela ne répare pas l'accélérateur et ne doit pas provoquer de reset USB global.
 
-À valider physiquement : récupération du Coral, suivi conjoint X/Y après récupération, échanges vocaux instrumentés avec premier son réel, ReSpeaker absent et véritable extinction autorisée. La mission logicielle n'est pas une certification matérielle complète.
+Le suivi XY et les échanges vocaux ont été vérifiés le 24. Restent à mesurer le premier son acoustique, l’endurance, le ReSpeaker lors de son branchement et l’extinction réelle sur autorisation séparée.
 
 
 Vérifications finales : 67 fichiers de runtime publiés comparés au manifeste déployé, aucune différence ; helper root identique à la release ; aucune action système en attente. Les compteurs de mémoire par catégorie et le SHA-256 du firmware sont inchangés. Deux tests complémentaires vérifient la restauration des drop-ins/du helper et le refus d'écraser un fichier temporaire préexistant, avec systemctl simulé. Les sept tests du packager passent aussi après ajout du fichier de backoff au bundle.
+
+## Déploiement voix du 24 décembre
+
+Commit `6255ece`, release `5e0347c619314e80d9ce`, archive et manifeste vérifiés. PC 437 réussites et 25 tests ignorés. ARM 75 réussites et 5 tests ignorés sur les modules ciblés. Deux bases SQLite copiées par API backup et contrôlées dans `~/volpe-backups/voice-20261224-125344`. Le redémarrage autorisé du Core et de la passerelle remet à zéro le contexte de dialogue volatil et les statistiques. Les services de rendu et vision ont gardé leurs PID. HTTPS 200 avec vérification du certificat, quatre services actifs, micro coupé et suivi activé après déploiement. Retour à la release du 23 depuis la nouvelle release avec `sudo python3 tools/pi_audit_deploy.py --rollback /home/renaud/volpe-backups/audit-deploy-20261224-125401`. Cette commande redémarre Core et mobile.

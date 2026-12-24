@@ -1,7 +1,7 @@
 # Feuille de route après audit
 
-1. **Fiabiliser le Coral** : confirmer le défaut USB persistant, arrêt contrôlé de vision, puis intervention physique autorisée sur le seul Coral si nécessaire. Aucun reset global USB (Arduino/microphone partagent le contrôleur). Mesurer à nouveau les images fraîches et les deux axes après rétablissement.
-2. **Mesurer de vrais dialogues** : dix échanges volontaires depuis l'app, silence, longue réponse, interruptions, limites de budget et réseau. Export des seules durées. Ne pas annoncer <2 s sans mesure acoustique.
+1. **Surveiller le Coral rétabli**. Deux axes validés le 24 décembre. Vérifier sur plusieurs heures les images fraîches, les reprises systemd, le swap et la température. Éviter tout reset automatique du bus partagé.
+2. **Répéter la mesure de dialogue**. Huit réponses cloud de référence, médiane de 3,325 s jusqu’au lancement du lecteur. Comparer après optimisation à charge et longueur de réponse voisines. Relever au moins dix échanges volontaires, y compris les interruptions séparément. Le premier son nécessite une mesure acoustique.
 3. **Valider l'extinction réelle avec le propriétaire**, mécanismes dégagés, puis vérifier les données et le redémarrage physique. Tests logiciels/faux systemctl d'abord.
 4. **Brancher le ReSpeaker à une session dédiée** : identification, firmware USB sans flash automatique, canal traité, référence AEC, sortie et amplification adaptées. Puis seulement barge-in et réglage anti-écho.
 5. **Optimiser à partir des p95 réels** : étude streaming texte/TTS par phrases et réutilisation HTTP avec budget partagé et annulation ; éviter un deuxième lecteur, une deuxième inférence ou une réponse obsolète. Garder le profil stable comme retour arrière.
