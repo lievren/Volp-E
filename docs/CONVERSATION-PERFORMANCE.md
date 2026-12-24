@@ -1,5 +1,26 @@
 # Performances conversationnelles — audit du 23 décembre 2026
 
+## Comparaison après activation le 24 décembre
+
+Deux sessions volontaires sur le Pi, premier groupe de huit réponses cloud terminées, deuxième groupe de sept. Un tour annulé exclu du premier groupe. Les questions et les délais réseau varient. Avec ces effectifs le p95 est le maximum. Les temps sont en millisecondes.
+
+| Mesure | Avant médiane / p95 | Après médiane / p95 |
+|---|---:|---:|
+| Fin de parole détectée | 600 / 602 | 600 / 601 |
+| Transcription | 874 / 1 589 | 890 / 1 858 |
+| Contexte | 1,50 / 7,60 | 1,16 / 2,92 |
+| Réponse cloud | 1 183 / 2 651 | 1 381 / 3 213 |
+| Synthèse | 228 / 634 | 221 / 541 |
+| Préparation du lecteur | non isolée | 31 / 36 |
+| Délai résiduel, préparation du lecteur incluse | 246 / 306 | 65 / 73 |
+| **Dernière trame vocale → lancement du lecteur** | **3 325 / 5 292** | **3 177 / 5 327** |
+| Accusé de la bouche | 72 / 82 | 68 / 92 |
+| Retour au VAD | 713 / 723 | 710 / 719 |
+
+Le résidu est calculé pour chaque tour en retirant du délai avant lecture la détection de fin, la transcription, le contexte, la réponse cloud et la synthèse. Il inclut les transitions, les attentes entre étapes et la préparation du lecteur. Il ne mesure pas exclusivement le RMS. Les quantiles portent ensuite sur ces différences, pas sur la différence des quantiles.
+
+Le gain médian observé de 148 ms sur le délai total n’établit pas une causalité sur deux petits groupes. Le p95 ne s’améliore pas. Pour réduire davantage la latence, étudier en priorité la réception progressive du texte avec annulation, validation des intentions et un seul lecteur. Cette refonte demande une validation séparée. Le retour en écoute reste conditionné par la protection anti-écho. Le micro est coupé et le suivi a repris après la seconde série.
+
 ## Dialogue réel du 24 décembre, avant optimisation audio
 
 Sur le Pi avec Coral, huit tours audio cloud terminés et un tour annulé. Le tableau exclut le tour annulé. Les huit observations ne suffisent pas pour caractériser la longue traîne. Avec le rang supérieur utilisé ici, le p95 est le maximum. Aucun texte ni enregistrement dans ces mesures.
