@@ -64,6 +64,7 @@ class AudioManager:
         self._output_lock = threading.Lock()
         self._output_cancelled = threading.Event()
         self._external_output_cancel = None
+        self._reserve_clip = None
         self._output_guard = None
         self._activity_observer = None
         self.activity_phase = "idle"
@@ -261,7 +262,8 @@ class AudioManager:
             if type(sample_rate) is not int or sample_rate <= 0 or len(content)%2:
                 raise ValueError('invalid playback PCM')
             duration = len(content)/(2*sample_rate)
-            if duration > self.local_tts_max_seconds:
+            if duration > self.local_tts_max_seconds or (
+                    self._reserve_clip is not None and not self._reserve_clip(duration)):
                 self.last_output_error = 'clip_too_long'
                 raise ValueError('playback exceeds configured duration')
             timeout = min(self.local_tts_max_seconds+3, max(self.timeout, duration+3))
@@ -311,7 +313,7 @@ class AudioManager:
                 process.kill()
             process.communicate(timeout=1)
 
-    def speak(self, text, cancelled=None, *, local_only=False, before_play=None):
+    def speak(self, text, cancelled=None, *, local_only=False, before_play=None, reserve_clip=None):
         if not self.enabled:
             return "disabled"
         if self.silent:
@@ -326,6 +328,7 @@ class AudioManager:
             if cancelled is not None and cancelled.is_set():
                 return "interrupted"
             self._external_output_cancel = cancelled
+            self._reserve_clip = reserve_clip
             self.last_output_error = None
             self._output_guard = before_play
             self._output_cancelled.clear()
@@ -371,6 +374,7 @@ class AudioManager:
                 self._echo_until = self.clock() + self.settings.echo_tail_seconds
                 self._speaking.clear()
                 self._external_output_cancel = None
+                self._reserve_clip = None
                 self._output_guard = None
                 self._notify_activity("idle")
         return "spoken"

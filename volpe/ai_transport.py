@@ -52,7 +52,7 @@ class HttpxTransport:
         finally:
             self._idle_tls.append(context)
 
-    async def request(self, path, *, key, timeout, payload=None, files=None, data=None):
+    async def request(self, path, *, key, timeout, payload=None, files=None, data=None, on_delta=None):
         model_probe = re.fullmatch(r"/models/[A-Za-z0-9_.-]{1,100}", path) is not None
         if path not in {"/responses", "/audio/transcriptions"} and not model_probe:
             raise ValueError("unsupported OpenAI route")
@@ -68,6 +68,16 @@ class HttpxTransport:
                         value = response.headers.get("retry-after", "0")
                         delay = float(value) if value.replace(".", "", 1).isdigit() else 0
                         raise ProviderHTTPError(response.status_code, min(delay, 5.0))
+                    if on_delta is not None and "text/event-stream" in response.headers.get("content-type", ""):
+                        from .voice_stream import read_events
+                        async for event in read_events(response):
+                            kind = event.get("type")
+                            if kind == "response.output_text.delta":
+                                on_delta(event.get("delta"))
+                            elif kind in ("response.completed", "response.incomplete"):
+                                return event["response"]
+                            elif kind in ("response.failed", "error", "response.refusal.delta"):
+                                raise ProviderProtocolError("stream_failed")
                     body = bytearray()
                     async for chunk in response.aiter_bytes(chunk_size=4096):
                         body.extend(chunk)

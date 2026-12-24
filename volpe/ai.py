@@ -74,13 +74,15 @@ class ProviderRouter:
         self.last_expression = None
         self.controller = controller or OfflineController(cloud is not None, retry_seconds=retry_seconds, clock=clock)
 
-    def reply(self, messages):
+    def reply(self, messages, *, speech=None):
         self.last_expression = None
         if self.cancel_event is not None and self.cancel_event.is_set():
             raise TurnCancelled("turn_interrupted")
         if self.cloud:
             try:
                 def request(token):
+                    if speech is not None:
+                        return self.cloud.reply_progressive(messages, speech, cancelled=token)
                     if getattr(self.cloud, "cancellable", False) is True:
                         return self.cloud.reply(messages, cancelled=token)
                     return self.cloud.reply(messages)

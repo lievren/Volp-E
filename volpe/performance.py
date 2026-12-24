@@ -3,7 +3,7 @@ import contextvars,math,secrets,threading,time
 from collections import deque
 
 CURRENT=contextvars.ContextVar('volpe_performance_trace',default=None)
-STAGES={'onset','confirmed','last_voice','segment_ready','stt_start','stt_end','memory_start','memory_end',
+STAGES={'onset','confirmed','last_voice','segment_ready','stt_start','stt_end','memory_start','memory_end','first_sentence',
         'context_start','context_end','request_start','first_token','response_end','tts_start','tts_ready',
         'playback_launch','playback_end','mouth_requested','mouth_rendered','listening_ready','turn_end'}
 PAIRS={'speech_confirmation':('onset','confirmed'),'endpointing':('last_voice','segment_ready'),
@@ -13,6 +13,8 @@ PAIRS={'speech_confirmation':('onset','confirmed'),'endpointing':('last_voice','
        'tts':('tts_start','tts_ready'),'playback_setup':('tts_ready','playback_launch'),
        'end_speech_to_playback_launch':('last_voice','playback_launch'),
        'mouth_sync':('playback_launch','mouth_rendered'),'return_to_listening':('playback_end','listening_ready'),
+       'sentence_ready':('request_start','first_sentence'),
+       'playback_before_completion':('playback_launch','response_end'),
        'turn':('segment_ready','turn_end')}
 
 class ConversationPerformance:
@@ -38,7 +40,11 @@ class ConversationPerformance:
         if record is None:return
         at=self.clock() if at is None else at
         if type(at) not in (int,float) or not math.isfinite(at):return
-        with self._lock:record['events'].setdefault(stage,float(at))
+        with self._lock:
+            if stage == 'playback_end':
+                record['events'][stage] = float(at)  # Last clip, first start.
+            else:
+                record['events'].setdefault(stage,float(at))
 
     def provider(self,name):
         record=self._current()

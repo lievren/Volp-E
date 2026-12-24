@@ -35,13 +35,14 @@ class OpenAISettings:
     transcription_usd_per_minute: float = 0.01
     speech_input_usd_per_million: float = 1.20
     speech_output_usd_per_million: float = 40.0
+    progressive_voice: bool = True
 
     def __post_init__(self):
         for name in ("key_env", "text_model", "transcription_model", "speech_model", "voice"):
             value = getattr(self, name)
             if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", value):
                 raise ValueError("invalid " + name)
-        for name in ("stt_enabled", "tts_enabled", "expressions_enabled"):
+        for name in ("stt_enabled", "tts_enabled", "expressions_enabled", "progressive_voice"):
             if type(getattr(self, name)) is not bool:
                 raise ValueError("invalid " + name)
         bounds = {"retry_attempts": (1, 3), "max_input_bytes": (2000, 64000),

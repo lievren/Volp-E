@@ -141,7 +141,7 @@ class OpenAIProvider:
             raise ValueError("conversation input too large")
         return clean
 
-    async def respond(self, messages, cancelled=None):
+    async def respond(self, messages, cancelled=None, *, speech=None):
         async def work():
             key = self._key()
             payload = {"model": self.settings.text_model, "input": self._messages(messages),
@@ -150,10 +150,18 @@ class OpenAIProvider:
                        "max_output_tokens": self.settings.max_output_tokens,
                        "text": {"format": {"type": "json_schema", "name": "volpe_reply",
                                             "strict": True, "schema": REPLY_SCHEMA}}}
+            options = {}
+            if speech is not None:
+                from .voice_stream import VOICE_SCHEMA, VoiceDeltas
+                deltas = VoiceDeltas(speech)
+                payload["stream"] = True
+                payload["text"]["format"].update(name="volpe_voice", schema=VOICE_SCHEMA)
+                options["on_delta"] = deltas.feed
             # UTF-8 byte count + ample protocol margin, rather than a tokenizer/model.
             input_bound = len(json.dumps(payload, ensure_ascii=False).encode("utf-8")) + 4096
             data = await self._request("/responses", key,
-                {"input_tokens": input_bound, "output_tokens": self.settings.max_output_tokens}, cancelled, payload=payload)
+                {"input_tokens": input_bound, "output_tokens": self.settings.max_output_tokens}, cancelled,
+                payload=payload, **options)
             await self._check_usage(_usage(data), input_bound, self.settings.max_output_tokens)
             if data.get("status") != "completed":
                 details = data.get('incomplete_details')
@@ -170,7 +178,8 @@ class OpenAIProvider:
                     if content.get("type") == "output_text":
                         texts.append(content.get("text", ""))
             try:
-                reply = json.loads("".join(texts))
+                raw = "".join(texts)
+                reply = deltas.validate(raw) if speech is not None else json.loads(raw)
                 if not isinstance(reply, dict) or set(reply) != {"text", "expression"}:
                     raise ValueError()
                 if not isinstance(reply["expression"], str):
@@ -183,6 +192,9 @@ class OpenAIProvider:
 
     def reply(self, messages, cancelled=None):
         return run_sync(lambda: self.respond(messages, cancelled))
+
+    def reply_progressive(self, messages, speech, cancelled=None):
+        return run_sync(lambda: self.respond(messages, cancelled, speech=speech))
 
     async def transcribe(self, segment, cancelled=None):
         if not self.settings.stt_enabled:

@@ -89,6 +89,8 @@ class BrainCore:
                    AudioManager.from_config(config),
                    EyesController.from_config(config))
         core._expressions_enabled = config.openai.expressions_enabled
+        core._progressive_voice = (config.ai_provider == "openai" and config.openai.progressive_voice
+                                   and not config.openai.tts_enabled)
         core._eyes_start_on_boot = config.eyes_start_on_boot
         core.voice_session.attention_seconds = config.conversation.attention_seconds
         core.mobile_pairing_directory = config.mobile_pairing_directory
@@ -474,6 +476,8 @@ class BrainCore:
         started = self.clock()
         trace=self.performance.begin("text");outcome="failed"
         self.provider.cancel_event = cancelled
+        speech = None
+        remaining = None
         try:
             self._set_state("thinking")
             text = text.strip()
@@ -500,9 +504,19 @@ class BrainCore:
                 messages.append({"role": "user", "content": text})
                 self.performance.mark("context_end")
                 self.performance.mark("request_start")
-                answer = self.provider.reply(messages)
+                if (speak and getattr(self, "_progressive_voice", False)
+                        and self.audio.enabled and not self.audio.silent
+                        and self.audio.output_device != "default"
+                        and callable(getattr(self.provider.cloud, "reply_progressive", None))):
+                    from .voice_stream import EarlySpeech
+                    speech = EarlySpeech(self, cancelled)
+                    answer = self.provider.reply(messages, speech=speech)
+                else:
+                    answer = self.provider.reply(messages)
                 self.performance.mark("response_end")
                 source = self.provider.mode
+                if speech is not None:
+                    remaining = speech.finish(answer, source)
             self.performance.provider(source)
             if cancelled.is_set():
                 raise TurnCancelled("turn_interrupted")
@@ -520,15 +534,20 @@ class BrainCore:
                     logging.getLogger(__name__).warning("expression_intent_failed reason=%s", type(exc).__name__)
             self._set_state("responding")
             audio_status = "not_requested"
-            if speak:
+            if speak and remaining == "":
+                audio_status = "spoken"
+            elif speak:
                 try:
-                    audio_status = self.audio.speak(answer, cancelled=cancelled,
-                                                   local_only=source not in {"cloud", "fake"})
+                    options = {"reserve_clip": speech.reserve_clip} if speech and speech.first else {}
+                    audio_status = self.audio.speak(remaining if remaining is not None else answer, cancelled=cancelled,
+                                                   local_only=source not in {"cloud", "fake"}, **options)
                 except Exception as exc:
                     audio_status = "error"
                     logging.getLogger(__name__).warning("audio_failed reason=%s", type(exc).__name__)
             if cancelled.is_set():
                 raise TurnCancelled("turn_interrupted")
+            if speech is not None and speech.first and audio_status != "spoken":
+                raise TurnCancelled("partial_voice_turn")
             self.memory.record_turn(text, answer)
             logging.getLogger(__name__).info("chat_completed source=%s audio=%s elapsed_ms=%d", source, audio_status, (self.clock() - started) * 1000)
             outcome="completed"
@@ -536,6 +555,8 @@ class BrainCore:
         except TurnCancelled:
             outcome="cancelled";raise
         finally:
+            if speech is not None:
+                speech.close()
             self._autonomous_after = self.clock() + 20
             self._set_state("idle")
             self.behavior.end_interaction()
