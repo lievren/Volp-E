@@ -1,5 +1,17 @@
 # Performances conversationnelles — audit du 23 décembre 2026
 
+## Lecture progressive — version 77bcda09f6d10f529ab2
+
+Le profil OpenAI avec lecteur local ALSA explicite utilise par défaut `openai.progressive_voice`. Pour revenir au comportement précédent, passer ce booléen à `false` dans le profil actif et redémarrer le Core hors conversation. Le texte seul, la voix cloud optionnelle, les commandes locales et les autres fournisseurs conservent le parcours classique.
+
+Le transport lit les [événements SSE de Responses](https://developers.openai.com/api/docs/guides/streaming-responses/). Une seule génération fournit trois champs structurés. Le premier, `first`, est une courte phrase autonome. Dès que sa chaîne JSON est décodée intégralement, un thread temporaire lance la voix locale avec les niveaux PCM de la bouche. Le Core continue à recevoir la réponse. Le champ `rest` est lu en un bloc après vérification du message final et fin du premier lecteur, sans répétition. Le champ `expression` reste une intention filtrée par le Brain après validation. Le délai entre phrases dépend de la génération restante et de la préparation du deuxième clip.
+
+Le transport limite le flux décompressé à 512 Kio et le texte JSON partiel à 16 384 caractères. Les deux clips partagent le plafond de durée du profil. Chaque tentative garde sa réservation budgétaire. Pas de requête supplémentaire par phrase. Un seul lecteur à la fois. L’arrêt de la conversation interrompt le transport et la voix. Si le flux casse après le début de lecture, le robot abandonne le tour sans phrase locale superposée et sans enregistrer de tour incomplet dans l’historique. La première phrase déjà entendue ne peut pas être retirée. Les réponses très courtes peuvent finir d’arriver avant le lancement du lecteur.
+
+Dans `/performance/state`, `first_token` correspond au premier fragment de texte JSON observable, `sentence_ready` à la première phrase décodable et `playback_before_completion` à l’avance du lancement du lecteur sur la réception finale. Une avance absente ne prouve aucun chevauchement. La reprise VAD est calculée depuis la fin du dernier clip. Aucune de ces mesures ne date le premier son acoustique.
+
+Tests ciblés depuis la racine avec les dépendances IA installées, via `python -m unittest discover -s tests -p test_voice_stream.py`. Le faux serveur attend le lancement simulé du lecteur avant d’envoyer la suite. Il vérifie aussi les coupures, l’arrêt explicite, les chaînes fragmentées, les réponses courtes et la cohérence du résultat final. Suite PC complète, 448 réussites et 25 tests ignorés. Sur le Pi, 96 tests ciblés réussis avec des fournisseurs simulés. Une session réelle se lance volontairement depuis l’application.
+
 ## Comparaison après activation le 24 décembre
 
 Deux sessions volontaires sur le Pi, premier groupe de huit réponses cloud terminées, deuxième groupe de sept. Un tour annulé exclu du premier groupe. Les questions et les délais réseau varient. Avec ces effectifs le p95 est le maximum. Les temps sont en millisecondes.
