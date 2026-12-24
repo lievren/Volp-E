@@ -10,7 +10,8 @@ PAIRS={'speech_confirmation':('onset','confirmed'),'endpointing':('last_voice','
        'capture':('onset','segment_ready'),'stt':('stt_start','stt_end'),
        'memory':('memory_start','memory_end'),'context':('context_start','context_end'),
        'provider':('request_start','response_end'),'first_token':('request_start','first_token'),
-       'tts':('tts_start','tts_ready'),'end_speech_to_playback_launch':('last_voice','playback_launch'),
+       'tts':('tts_start','tts_ready'),'playback_setup':('tts_ready','playback_launch'),
+       'end_speech_to_playback_launch':('last_voice','playback_launch'),
        'mouth_sync':('playback_launch','mouth_rendered'),'return_to_listening':('playback_end','listening_ready'),
        'turn':('segment_ready','turn_end')}
 

@@ -4,6 +4,8 @@ import asyncio
 import json
 import time
 import re
+from collections import deque
+from contextlib import asynccontextmanager
 
 from .ai_types import ProviderHTTPError, ProviderProtocolError, ProviderUnavailable, TurnCancelled
 
@@ -30,6 +32,26 @@ async def cancellable(awaitable, cancelled, timeout):
 
 
 class HttpxTransport:
+    def __init__(self):
+        # The sync facade uses separate event loops. Only cache the verified
+        # trust context, never a client, socket, header or event loop.
+        self._idle_tls = deque(maxlen=1)
+
+    @asynccontextmanager
+    async def _client(self, httpx, timeout):
+        # Exclusive checkout even when a service probe overlaps a voice turn.
+        try:
+            context = self._idle_tls.pop()
+        except IndexError:
+            context = httpx.create_ssl_context(trust_env=False)
+        try:
+            async with httpx.AsyncClient(verify=context, timeout=timeout, follow_redirects=False,
+                                         trust_env=False, limits=httpx.Limits(
+                                             max_connections=2, max_keepalive_connections=0)) as client:
+                yield client
+        finally:
+            self._idle_tls.append(context)
+
     async def request(self, path, *, key, timeout, payload=None, files=None, data=None):
         model_probe = re.fullmatch(r"/models/[A-Za-z0-9_.-]{1,100}", path) is not None
         if path not in {"/responses", "/audio/transcriptions"} and not model_probe:
@@ -39,8 +61,7 @@ class HttpxTransport:
         except ImportError:
             raise ProviderUnavailable("install_requirements_ai") from None
         try:
-            async with httpx.AsyncClient(timeout=timeout, follow_redirects=False, trust_env=False,
-                                        limits=httpx.Limits(max_connections=2, max_keepalive_connections=0)) as client:
+            async with self._client(httpx, timeout) as client:
                 async with client.stream("GET" if model_probe else "POST", "https://api.openai.com/v1" + path,
                         headers={"Authorization": "Bearer " + key}, json=payload, files=files, data=data) as response:
                     if response.status_code != 200:
