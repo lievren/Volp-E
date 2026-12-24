@@ -21,8 +21,11 @@ class ListeningSettings:
     segment_ttl_seconds: float = 5.0
     reconnect_seconds: float = 2.0
     echo_tail_seconds: float = 0.7
+    prefer_respeaker: bool = True
 
     def __post_init__(self):
+        if type(self.prefer_respeaker) is not bool:
+            raise ValueError("prefer_respeaker must be boolean")
         if self.sample_rate != 16000 or self.frame_ms != 20:
             raise ValueError("listener requires 16 kHz, mono S16_LE, 20 ms frames")
         for name, low, high in (("vad_mode", 0, 3), ("pre_roll_ms", 60, 500),

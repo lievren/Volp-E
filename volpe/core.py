@@ -159,6 +159,11 @@ class BrainCore:
         if self.servos.active:raise CapturePreparationError('servo_maintenance')
         if self.gaze is None:
             return
+        from .respeaker import present
+        use_array = self.audio.settings.prefer_respeaker and not self.eyes.simulate and present()
+        self.audio.select_array(self.gaze.recent_motion if use_array else None)
+        if self.audio.servo_motion:
+            return
         self.gaze.set_interaction(True)
         if self.eyes.status == 'disabled':
             return
@@ -561,7 +566,7 @@ class BrainCore:
             self._set_state("idle")
             self.behavior.end_interaction()
             if self.gaze is not None:
-                self.gaze.set_interaction(self.voice_session.snapshot()['active'])
+                self.gaze.set_interaction(self.voice_session.snapshot()['active'] and not self.audio.servo_motion)
             self._conversation.release()
             self.performance.finish(trace,outcome)
 

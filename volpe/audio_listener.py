@@ -33,6 +33,7 @@ class AudioListener:
                  clock=time.monotonic, gate=None, on_utterance=lambda seconds: None):
         self.performance=None
         self._was_busy=False
+        self.servo_motion = None
         self.settings = settings or ListeningSettings()
         self.device, self.vad, self.transcriber = device, vad, transcriber
         self.context_provider, self.on_text, self.busy, self.clock = context_provider, on_text, busy, clock
@@ -209,6 +210,9 @@ class AudioListener:
         while not self._stop.is_set():
             source = None
             try:
+                from .respeaker import ServoFilter
+                gate = ServoFilter(self.settings.vad_mode) if self.servo_motion else None
+                frame_size = self.settings.frame_bytes * (2 if gate else 1)
                 source = self._source_factory()
                 with self._lock:
                     if self._stop.is_set():
@@ -216,7 +220,7 @@ class AudioListener:
                     self._source = source
                     self.capture_status = "listening"
                 while not self._stop.is_set():
-                    frame = source.read_frame(self.settings.frame_bytes, self._stop)
+                    frame = source.read_frame(frame_size, self._stop)
                     if not frame:
                         if not source.finite and not self._stop.is_set():
                             raise OSError("microphone disconnected")
@@ -224,13 +228,15 @@ class AudioListener:
                         if not self._stop.is_set():
                             self.capture_status = "eof"
                         return
-                    if len(frame) != self.settings.frame_bytes:
+                    if len(frame) != frame_size:
                         if source.finite:
                             self._enqueue(self.segmenter.finish(self.clock()))
                             self.capture_status = "eof"
                             return
                         raise OSError("short microphone frame")
                     if self._reset_capture.is_set():
+                        if gate:
+                            gate = ServoFilter(self.settings.vad_mode)
                         self.segmenter.reset()
                         self._utterance_confirmed = False
                         self._reset_capture.clear()
@@ -240,9 +246,16 @@ class AudioListener:
                         self._utterance_confirmed = False
                         self._observe_acoustic(None, suppressed=True)
                         continue
+                    if self._was_busy and gate:
+                        gate = ServoFilter(self.settings.vad_mode)
                     if self._was_busy and self.performance is not None:self.performance.listening_ready()
                     self._was_busy=False
-                    voiced = self.vad.is_speech(frame, self.settings.sample_rate)
+                    if gate:
+                        frame, voiced = gate.feed(frame, self.servo_motion())
+                        if any(gate.raw) and not voiced:
+                            self._count("respeaker_filtered_frames")
+                    else:
+                        voiced = self.vad.is_speech(frame, self.settings.sample_rate)
                     rejected_before = self.segmenter.too_long
                     started, segment = self.segmenter.feed(frame, voiced, self.clock())
                     if self.segmenter.too_long != rejected_before:

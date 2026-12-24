@@ -40,6 +40,7 @@ class GazeRuntime:
         self._last_wire_position = .5
         self._last_wire_y=.5
         self._last_wire_at = float('-inf')
+        self._motion_until = 0.
         self._recent = deque(maxlen=64)
         self._last_error = ''
         self._error_log_at = 0.0
@@ -79,12 +80,16 @@ class GazeRuntime:
         if command in {'STATUS', 'CAPS'}:
             return
         with self._lock:
+            self._motion_until = self.clock() + .55
             self.tracker.note_command(command)
             # Any higher command relinquishes gaze ownership. Firmware V0.5's
             # normal command path ends TRACKING before a manual expression/look.
             self._owns = False
             self._caps = False
             self._listening_hold = False
+
+    def recent_motion(self):
+        return self.clock() < self._motion_until
 
     def note_listening_hold(self):
         """Release a confirmed attentive pose through the usual priority guard."""
@@ -233,6 +238,8 @@ class GazeRuntime:
                     self._last_latency = max(0, now-frame_at) if frame_at is not None else None
                 elif command.startswith('GAZE:XY:'):
                     x,y=command[8:].split(':')
+                    if (int(x)/1000, int(y)/1000) != (self._last_wire_position, self._last_wire_y):
+                        self._motion_until = now + .35
                     self._last_wire_position=int(x)/1000;self._last_wire_y=int(y)/1000
                     self._last_latency=max(0,now-frame_at) if frame_at is not None else None
                 self._last_error = ''

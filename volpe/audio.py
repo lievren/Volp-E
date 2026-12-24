@@ -54,6 +54,8 @@ class AudioManager:
         self.recognizer = recognizer
         self.settings = settings or ListeningSettings()
         self.microphone_device = microphone_device
+        self.fallback_device = microphone_device
+        self.servo_motion = None
         self.output_device = output_device
         self.silent = silent
         self.segment_transcriber = segment_transcriber
@@ -189,14 +191,34 @@ class AudioManager:
                 cancelled = True
         return cancelled
 
+    def select_array(self, motion):
+        from .respeaker import DEVICE
+        with self._lifecycle_lock:
+            if bool(motion) == bool(self.servo_motion):
+                return
+            if self._listener and not self._listener.wait_stopped(0):
+                raise RuntimeError("previous audio worker is still stopping")
+            self._listener = None
+            self.microphone_device = DEVICE if motion else self.fallback_device
+            self.servo_motion = motion
+
     def start_listening(self, source_factory=None, vad=None):
         with self._lifecycle_lock:
+            if self.servo_motion:
+                from .respeaker import open_array
+                source_factory = lambda: open_array(self.settings)
             if self._listener is None:
-                self._listener = AudioListener(settings=self.settings, device=self.microphone_device,
+                from dataclasses import replace
+                settings = self.settings
+                if self.servo_motion:
+                    settings = replace(settings, pre_roll_ms=max(400, settings.pre_roll_ms),
+                                       end_silence_ms=max(800, settings.end_silence_ms))
+                self._listener = AudioListener(settings=settings, device=self.microphone_device,
                     vad=vad, transcriber=self.segment_transcriber,
                     context_provider=self._context_provider, on_text=self._on_text,
                     on_utterance=self._on_utterance,
                     busy=lambda: self.output_busy() or self._busy_provider(), clock=self.clock)
+            self._listener.servo_motion = self.servo_motion
             self._listener.performance=self.performance
             self._listener.start(source_factory)
             return self._listener

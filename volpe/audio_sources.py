@@ -29,7 +29,7 @@ class WavSource:
 class ArecordSource:
     finite = False
 
-    def __init__(self, device, settings, popen=subprocess.Popen):
+    def __init__(self, device, settings, popen=subprocess.Popen, *, channels=1):
         if os.name != "posix":
             raise RuntimeError("ALSA capture is Linux-only; use a WAV on this platform")
         if not isinstance(device, str) or not device:
@@ -37,7 +37,7 @@ class ArecordSource:
         self._lock = threading.Lock()
         self._closed = False
         self._process = popen(["arecord", "-q", "-D", device, "-t", "raw", "-f", "S16_LE",
-                               "-r", str(settings.sample_rate), "-c", "1", "--buffer-time=100000"],
+                               "-r", str(settings.sample_rate), "-c", str(channels), "--buffer-time=100000"],
                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
         self._selector = selectors.DefaultSelector()
         try:
