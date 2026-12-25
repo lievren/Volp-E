@@ -38,6 +38,8 @@ class AudioListener:
         self.device, self.vad, self.transcriber = device, vad, transcriber
         self.context_provider, self.on_text, self.busy, self.clock = context_provider, on_text, busy, clock
         self.on_utterance = on_utterance
+        self.turn_error = None
+        self.transcribing = False
         self.input_error = None
         self.gate = gate or InteractionGate()
         self.segmenter = SpeechSegmenter(self.settings)
@@ -77,6 +79,7 @@ class AudioListener:
                     "acoustic_suppressed": self._acoustic_suppressed,
                     "workers_alive": sum(bool(t and t.is_alive()) for t in (self._capture_thread, self._worker_thread)),
                     "too_long": self.segmenter.too_long, "too_short": self.segmenter.too_short,
+                    "turn_error": self.turn_error, "transcribing": self.transcribing,
                     "input_error": self.input_error, "max_utterance_seconds": self.settings.max_segment_ms / 1000,
                     "conversation": self.gate.snapshot(self.clock()),
                     "metrics": dict(self._metrics)}
@@ -94,6 +97,7 @@ class AudioListener:
             self._generation += 1
             self._stop.clear()
             self.segmenter.reset()
+            self.turn_error = None
             self.input_error = None
             self._utterance_confirmed = False
             self.gate.reset()
@@ -256,10 +260,14 @@ class AudioListener:
                             self._count("respeaker_filtered_frames")
                     else:
                         voiced = self.vad.is_speech(frame, self.settings.sample_rate)
+                    short_before = self.segmenter.too_short
                     rejected_before = self.segmenter.too_long
                     started, segment = self.segmenter.feed(frame, voiced, self.clock())
                     if self.segmenter.too_long != rejected_before:
                         self.input_error = 'utterance_too_long'
+                    if (self.segmenter.too_short != short_before and not self._processing
+                            and not self.input_error and not self.turn_error):
+                        self.input_error = 'utterance_too_short'
                     if started:
                         self._onset_context = self._context()
                         self._onset_eligible = self.gate.eligible(self._onset_context, self.clock())
@@ -322,9 +330,12 @@ class AudioListener:
                     valid = self._valid(generation, revision)
                     self._processing = valid
                 if not valid or self.clock() - segment.ended_at > self.settings.segment_ttl_seconds:
+                    if valid:
+                        self.turn_error = "expired"
                     self._count("stale_dropped")
                     continue
                 if self.transcriber is None or self.on_text is None:
+                    self.turn_error = "transcription_failed"
                     self._count("transcriber_unavailable")
                     continue
                 before_context = self._context()
@@ -338,15 +349,19 @@ class AudioListener:
                         if at is not None:self.performance.mark(stage,at)
                     self.performance.mark("stt_start")
                 self._count("transcriptions")
+                self.transcribing = True
                 text = self.transcriber.transcribe_segment(segment, self._cancelled)
+                self.transcribing = False
                 if self.performance is not None:self.performance.mark("stt_end")
                 if not self._valid(generation, revision) or self.busy():
                     self._count("interrupted")
                     continue
                 if not isinstance(text, str):
+                    self.turn_error = "invalid_transcript"
                     self._count("invalid_transcript")
                     continue
                 if not text.strip():
+                    self.turn_error = 'empty_transcript'
                     self._count('empty_transcripts')
                     continue
                 context = self._context()
@@ -356,12 +371,15 @@ class AudioListener:
                     continue
                 decision = self.gate.decide(text, context, self.clock())
                 if decision not in {"probably_addressed", "active_interaction"}:
+                    self.turn_error = "attention"
                     self._count("addressee_rejected")
                     continue
                 # Check again after slow STT: do not deliver stale conversations.
                 if self.clock() - segment.ended_at > self.settings.segment_ttl_seconds:
+                    self.turn_error = "expired"
                     self._count("stale_dropped")
                     continue
+                self.turn_error = None
                 accepted=self.on_text(text)
                 outcome="completed" if accepted else "cancelled"
                 if (accepted is True and not self._stop.is_set()
@@ -375,9 +393,17 @@ class AudioListener:
                 outcome='cancelled'
                 self._count('interrupted')
             except Exception as exc:
+                if self._valid(generation, revision):
+                    reason = getattr(exc, "reason", "")
+                    if self.transcribing:
+                        allowed = ("network", "budget", "authentication", "configuration", "protocol", "service")
+                        self.turn_error = reason if reason in allowed else "transcription_failed"
+                    else:
+                        self.turn_error = "response_failed"
                 self._count("processing_errors")
                 LOGGER.warning("audio_processing_failed reason=%s", type(exc).__name__)
             finally:
+                self.transcribing = False
                 # Release potentially private PCM/text promptly, never append logs/history.
                 segment = None
                 text = None

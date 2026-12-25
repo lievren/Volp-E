@@ -33,6 +33,22 @@ class OfflineTests(unittest.TestCase):
         self.controller = OfflineController(True, clock=lambda: self.now[0])
         self.addCleanup(self.controller.close)
 
+    def test_stt_recovery_does_not_replay_failed_or_blocked_segments(self):
+        provider = Mock()
+        provider.transcribe_segment.side_effect = [TimeoutError(), "Bonjour"]
+        adapter = OfflineAudioAdapter(provider, self.controller)
+        for segment in (SEGMENT, replace(SEGMENT, pcm=b"blocked")):
+            with self.assertRaises(ServiceOffline) as caught:
+                adapter.transcribe_segment(segment, None)
+            self.assertEqual(caught.exception.reason, "network")
+        self.assertEqual(provider.transcribe_segment.call_count, 1)
+        self.now[0] = 100
+        fresh = replace(SEGMENT, pcm=b"new!")
+        self.assertEqual(adapter.transcribe_segment(fresh, None), "Bonjour")
+        self.assertIs(provider.transcribe_segment.call_args.args[0], fresh)
+        self.assertEqual(provider.transcribe_segment.call_count, 2)
+        self.assertEqual(self.controller.snapshot()["channels"]["stt"]["state"], "online")
+
     def test_wifi_is_not_assumed_to_prove_service_access(self):
         self.assertEqual(self.controller.snapshot()['mode'], 'unknown')
         self.assertFalse(self.controller.check_service(lambda stop, timeout: False))

@@ -207,6 +207,32 @@ class ListenerTests(unittest.TestCase):
             self.assertTrue(listener.wait_idle(3))
         return listener, transcriber, on_text
 
+    def test_transcription_diagnostics_are_private(self):
+        from volpe.offline import ServiceOffline
+        for result, expected in (("", "empty_transcript"),
+                                 (ServiceOffline("private", "network"), "network"),
+                                 (ServiceOffline("private", "budget"), "budget"),
+                                 (OSError("private"), "transcription_failed")):
+            with self.subTest(expected=expected):
+                stt = Mock()
+                stt.transcribe_segment.side_effect = [result]
+                listener, _, callback = self.listener(
+                    [QUIET] * 10 + [VOICE] * 15 + [QUIET] * 30, transcriber=stt)
+                state = listener.snapshot()
+                self.assertEqual(state["turn_error"], expected)
+                self.assertFalse(state["transcribing"])
+                self.assertNotIn("private", json.dumps(state))
+                callback.assert_not_called()
+
+    def test_voice_failure_is_cleared_by_next_playback(self):
+        audio = AudioManager(enabled=True, runner=Mock(side_effect=[OSError("private"), None]))
+        self.addCleanup(audio.close)
+        with self.assertRaises(OSError):
+            audio.speak("Bonjour")
+        self.assertEqual(audio.listening_status()["output_error"], "voice_failed")
+        self.assertEqual(audio.speak("Salut"), "spoken")
+        self.assertIsNone(audio.listening_status()["output_error"])
+
     def test_stream_dispatches_in_memory_to_transcriber(self):
         listener, transcriber, callback = self.listener([QUIET] * 10 + [VOICE] * 15 + [QUIET] * 30)
         transcriber.transcribe_segment.assert_called_once()

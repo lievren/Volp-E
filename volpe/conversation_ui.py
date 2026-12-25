@@ -106,6 +106,40 @@ async function request(path,data,timeoutMs=8000){const control=new AbortControll
  try{const r=await fetch(path,{cache:'no-store',signal:control.signal,...(data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json',...(auth?.csrf?{'X-Volpe-CSRF':auth.csrf}:{})},body:JSON.stringify(data)})});
  let v;try{v=await r.json()}catch(e){throw Object.assign(Error('Réponse du robot illisible. Réessaie après reconnexion.'),{status:r.status,code:'invalid_response'})}if(!r.ok||v.ok===false){if(r.status===401||v.code==='csrf_expired')auth=null;const message=ERROR_LABELS[v.code]||({401:'Ce téléphone doit être associé de nouveau.',403:'Accès refusé : vérifie l’adresse utilisée et l’association du téléphone.',409:'Volp-E est déjà occupé. Arrête l’interaction en cours avant de réessayer.',429:'Trop de requêtes. Consulte les limites dans État du robot.',500:'Un service local a rencontré une erreur. Consulte État du robot.',503:'Un composant du robot est temporairement indisponible.'})[r.status]||'Commande refusée par le robot.';throw Object.assign(Error(message),{status:r.status,code:v.code||'http_'+r.status})}return v}catch(e){if(e.name==='AbortError'||e instanceof TypeError){const code=path==='/interactions/stop'?'servo_stop_unconfirmed':path==='/sleep/control'?'sleep_unconfirmed':path==='/servos/control'?(data?.action==='neutral'?'servo_neutral_unconfirmed':'servo_stop_unconfirmed'):null;if(code)throw Object.assign(Error(ERROR_LABELS[code]),{code})}if(e.name==='AbortError')throw Object.assign(Error('Le robot n’a pas répondu à temps. Vérifie son état avant de renvoyer une commande.'),{code:'timeout'});if(e instanceof TypeError)throw Object.assign(Error('Le robot est injoignable à cette adresse. Vérifie le réseau et son adresse IP.'),{code:'network'});throw e}finally{clearTimeout(timer)}}
 function buttons(){const h=last?.health,connected=online&&auth?.authenticated;$('start').disabled=pending||!connected||last?.power?.active||last?.servos?.active||last?.sleep?.active||!h?.cloud_configured||last?.session.active||h?.listening.microphone_enabled||h?.state!=='idle'||h?.listening.output_busy||last?.usage.blocked;$('duration').disabled=pending||!!last?.session.active;$('stop').disabled=!auth?.authenticated;$('emergency').disabled=!auth?.authenticated;$('interrupt').disabled=!connected;$('tracking').disabled=pending||!connected||last?.power?.active||last?.servos?.active||last?.sleep?.active||(!last?.gaze.simulation&&!last?.gaze.hardware_compatible);$('attention').hidden=!last?.session.active||last?.session.attention_confirmed;servoButtons();sleepButton()}
+function turnNotice(a,network,active){
+ const stt=network.channels.stt||{};
+ const text=network.channels.text||{};
+ const failed=[stt,text].find(c=>c.state==='offline'&&c.reason!=='budget');
+ const messages={
+  expired:'La demande a expiré. Repose ta question.',
+  attention:'Destinataire incertain. Adresse-toi directement à Volp-E.',
+  network:'Connexion au service interrompue. Vérifie Internet.',
+  authentication:'Accès refusé. Vérifie les identifiants du service.',
+  configuration:'Vérifie la configuration du service cloud.',
+  service:'Service distant indisponible.',
+  protocol:'Réponse du service invalide.',
+  budget:'Limite atteinte. Consulte les plafonds dans État du robot.',
+  transcription_failed:'Transcription indisponible. Vérifie le service vocal.',
+  response_failed:'Réponse interrompue. Vérifie l’état du Brain.',
+  empty_transcript:'Aucun mot reconnu. Reformule près du micro.',
+  invalid_transcript:'Transcription invalide. Réessaie en une phrase courte.'
+ };
+ if(active&&['error','reconnecting'].includes(a.capture))
+  return 'Microphone indisponible. Vérifie le câble USB du ReSpeaker.';
+ if(failed){
+  const delay=Math.ceil(failed.retry_in_seconds||0);
+  if(failed.retry_in_seconds===0&&['network','service'].includes(failed.reason))
+   return messages[failed.reason]+' Tu peux réessayer avec une nouvelle phrase.';
+  return (failed===stt?'Transcription':'Réponse')+' · '+(messages[failed.reason]||'Service indisponible.')+
+   (delay>0?' Nouvel essai possible dans '+delay+' s.':'');
+ }
+ if(a.processing||a.output_busy||a.speech_active)return '';
+ if(a.input_error==='utterance_too_short')return 'Son trop bref pour reconnaître une phrase. Parle plus près du micro.';
+ if(a.input_error||stt.reason==='budget'||(a.output_error&&a.turn_error==='response_failed'))return '';
+ if(a.turn_error==='network'&&stt.state==='online')return 'Transcription rétablie. Repose ta question.';
+ if(a.turn_error==='network'&&stt.state==='unknown')return 'Dernière transcription interrompue. Réessaie avec une nouvelle phrase.';
+ return messages[a.turn_error]||'';
+}
 function render(s){last=s;online=true;const h=s.health,a=h.listening,active=s.session.active;
  renderServos(s);renderSleep(s);
  $('connection').textContent='Robot connecté';$('dot').className='indicator'+(a.microphone_enabled?' live':'');
@@ -118,18 +152,26 @@ function render(s){last=s;online=true;const h=s.health,a=h.listening,active=s.se
  if(s.servos?.active)text='Mode entretien actif : quitte-le dans Commandes servos pour reprendre la conversation.';
  else if(!h.cloud_configured)text='La conversation cloud n’est pas configurée.';
  else if(a.output_busy||h.state==='responding')text='Volp-E te répond…';
+ else if(active&&['error','reconnecting'].includes(a.capture))text='Reconnexion au microphone…';
+ else if(a.transcribing)text='Volp-E transcrit ta phrase…';
  else if(h.state==='thinking'||a.processing)text='Volp-E réfléchit…';
  else if(active&&a.speech_active===true)text='Volp-E t’écoute…';
  else if(active&&!s.session.attention_confirmed)text='En attente : confirme que tu parles à Volp-E. Aucun nouvel audio n’est envoyé dans cet état.';
+ else if(active&&h.network.channels.stt?.state==='offline'){
+  const stt=h.network.channels.stt;
+  text=stt.retry_in_seconds<=0&&['network','service'].includes(stt.reason)?
+   'Nouvel essai possible.':'Transcription en ligne indisponible.';
+ }
  else if(active&&a.capture==='listening')text='Tu peux parler.';
  else if(active)text='Préparation du microphone…';
  else if(s.usage.blocked)text='Une limite de consommation est atteinte.';
  $('activity').textContent=text;
  const channels=Object.values(h.network.channels),limited=channels.find(c=>c.reason==='budget'),broken=channels.find(c=>c.reason==='protocol');
  let notice='';if(limited){const labels={request_rate_limit:'Limite de fréquence des requêtes',daily_audio:'Quota quotidien d’audio cloud atteint',daily_budget:'Plafond financier quotidien atteint',monthly_budget:'Plafond financier mensuel atteint',daily_requests:'Nombre quotidien de requêtes atteint'};notice=labels[limited.detail]||'Une limite API est atteinte';if(limited.detail==='request_rate_limit')notice+=' — nouvel essai '+(limited.retry_in_seconds>0?'dans '+Math.ceil(limited.retry_in_seconds)+' s':'possible maintenant');$('internet').textContent='Limite API';}
- else if(broken)notice='Réponse du service invalide. Les fonctions locales restent disponibles.';
+ else if(broken&&broken===h.network.channels.tts)notice='Réponse du service invalide. Les fonctions locales restent disponibles.';
  if(a.input_error==='utterance_too_long')notice+=' Ta prise de parole dépasse la limite de '+(a.max_utterance_seconds||60)+' s et n’a pas été envoyée. Reformule plus brièvement.';
- const outputErrors={playback_timeout:'La lecture vocale a dépassé son délai.',synthesis_timeout:'La préparation de la voix a dépassé son délai.',clip_too_long:'La voix dépasse la durée maximale configurée.'};if(a.output_error)notice+=' '+(outputErrors[a.output_error]||'Sortie vocale indisponible.');$('limits').textContent=notice;
+ const outputErrors={voice_failed:'Voix indisponible. Vérifie la sortie audio et le ReSpeaker.',playback_timeout:'La lecture vocale a dépassé son délai.',synthesis_timeout:'La préparation de la voix a dépassé son délai.',clip_too_long:'La voix dépasse la durée maximale configurée.'};if(a.output_error)notice+=' Dernière erreur vocale · '+(outputErrors[a.output_error]||'Sortie vocale indisponible.');const diagnostic=turnNotice(a,h.network,active);
+ $('limits').textContent=[notice.trim(),diagnostic].filter(Boolean).join(' ');
  $('usage').textContent='Réservation estimée aujourd’hui : '+Number(s.usage.reserved_usd_today||0).toFixed(4)+' USD (ce n’est pas la facture)'+(s.usage.audio_seconds_remaining===undefined?'':' · Audio cloud restant : '+Math.floor(s.usage.audio_seconds_remaining)+' s');buttons()}
 async function refresh(){try{if(!auth)auth=await request('/auth/state');$('login').hidden=auth.authenticated;$('logout').hidden=!auth.required||!auth.authenticated;if(!auth.authenticated){online=false;$('connection').textContent='Téléphone à associer';$('activity').textContent='Le microphone ne sera pas ouvert par cette page sans association.';buttons();return}render(await request('/conversation/state'))}catch(e){online=false;$('connection').textContent='Connexion au robot perdue';$('dot').className='indicator lost';$('activity').textContent='État inconnu. Une écoute continue peut rester active sur le robot.';$('microphone').textContent='Impossible de vérifier le microphone';$('timer').textContent='—';buttons()}}
 async function command(path,data,priority=false){if(pending&&!priority)return;pending=true;$('message').textContent='';$('servo-message').textContent='';buttons();try{const result=await request(path,data);if(path==='/mobile/pairing'||path==='/mobile/recovery')$('paircode').textContent=result.code;await refresh()}catch(e){$('message').textContent=e.message;$('servo-message').textContent=e.message;$('command-diagnostic').textContent=new Date().toLocaleTimeString('fr-FR')+' · '+path+' · '+(e.status?'HTTP '+e.status+' · ':'')+(e.code||'unknown')+' — '+e.message}finally{pending=false;buttons()}}

@@ -414,6 +414,10 @@ class AudioManager:
                 self.runner(args + ["--stdin"], input=spoken,
                             text=True, check=True, timeout=self.timeout,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except (OSError, subprocess.SubprocessError, ValueError, wave.Error):
+                if not self._is_output_cancelled() and not self.last_output_error:
+                    self.last_output_error = "voice_failed"
+                raise
             finally:
                 if self.performance is not None:
                     self.performance.mark("playback_end");self.performance.expect_listening()

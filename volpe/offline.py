@@ -46,6 +46,10 @@ class OfflineSettings:
 class ServiceOffline(ProviderUnavailable):
     """Only this request is abandoned; not an explicit user cancellation."""
 
+    def __init__(self, message, reason=""):
+        super().__init__(message)
+        self.reason = reason
+
 
 class _Cancellation:
     def __init__(self, external, epoch):
@@ -161,7 +165,7 @@ class OfflineController:
                     or (circuit.state == "offline" and self.clock() < circuit.retry_at)
                     or circuit.trial or sum(item.active for item in self._circuits.values()) >= 2):
                 self._metrics["skipped"] += 1
-                raise ServiceOffline("service_suspended")
+                raise ServiceOffline("service_suspended", circuit.reason)
             trial = circuit.state == "offline"
             if trial:
                 circuit.trial = True
@@ -204,7 +208,7 @@ class OfflineController:
                         LOGGER.warning('service_request_limited channel=%s detail=%s',channel,detail)
                     if detail == 'request_rate_limit':
                         circuit.retry_at = self.clock()+min(60,max(1,getattr(exc,'retry_after',30)))
-            raise ServiceOffline("service_request_failed") from None
+            raise ServiceOffline("service_request_failed", self._reason(exc)) from None
         finally:
             with self._lock:
                 circuit.active -= 1
