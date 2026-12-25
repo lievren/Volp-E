@@ -1,377 +1,85 @@
-<p align="center">
-  <img src="assets/images/volpe-hero.jpg" alt="Volp-E" width="720">
-</p>
+# Volp-E · Companion v1.3.0
 
-<h1 align="center">Volp-E</h1>
+**Volp-E est un robot compagnon qui suit une personne du regard, écoute et répond en français.** Ses six servomoteurs animent les yeux et les paupières. Sa bouche lumineuse accompagne les syllabes et se referme pendant les silences.
 
-<p align="center">
-  <strong>Un petit compagnon robotique expressif, curieux et évolutif.</strong><br>
-  Raspberry Pi 3A+ • Coral USB • Yeux mécaniques • Bouche LED Matrix • Voix
-</p>
-
----
-
-## À propos
-
-### Brain Embedded — fonctionnement autonome
-
-Le cerveau Python `volpe/` fonctionne directement sur le Raspberry, avec
-mémoire SQLite, conversation cloud ou mode local, contrôle mobile HTTPS,
-yeux Arduino et bouche LED Matrix. Le PC reste un outil de développement.
-Les anciens composants sont conservés pour référence et retour arrière.
-
-Le robot utilise Eyes V0.14, flashé après accord, avec suivi horizontal et
-vertical calibré. Les ouvertures des quatre paupières validées sur le prototype
-sont intégrées aux expressions et au suivi ; les poses autonomes sont plus
-variées. Le contrôle mobile est rétabli, hors maintenance. Le microphone reste
-coupé hors session demandée et les initiatives vocales restent désactivées.
-Voir [la mise en service V0.13 et ses vérifications](docs/EYES_V013_DEPLOYMENT.md).
-Le bouton [Mode veille / Réveiller Volp-E](docs/SLEEP_MODE.md), dans Conversation,
-ferme les paupières et suspend les mouvements jusqu'au réveil explicite.
-
-![Volp-E : yeux mécaniques, caméra et bouche LED Matrix, décembre 2026](assets/images/progress/2026-12-06-volpe-mechanical-eyes.jpg)
-
-[Vue d'ensemble du prototype sur son établi](assets/images/progress/2026-12-06-volpe-workbench.jpg).
-Copies photographiques sans métadonnées EXIF/XMP ; apparence du robot conservée.
-
-La cible embarquée actuelle est le **Raspberry Pi 3A+ (512 Mo de RAM)**.
-L'écran HDMI de 5 pouces est réservé à la bouche ; les yeux sont mécaniques.
-Le Coral est destiné à la vision et n'est pas utilisé par le rendu de la bouche.
-
-- [Analyse de l'existant et plan de migration](docs/PI_CORE_MIGRATION.md)
-- [Utilisation, configuration, tests et systemd](docs/PI_CORE_V01.md)
-- [EyesController : Arduino USB, profils V0.3/V0.4, simulation et diagnostic](docs/EYES_CONTROLLER.md)
-- [AudioManager : écoute VAD, contexte conversationnel, WAV, silence et coupure micro](docs/AUDIO_MANAGER.md)
-- [AIProvider : conversation OpenAI, faux fournisseur, budgets, interruptions et audio](docs/AI_PROVIDER.md)
-- [BehaviorEngine : priorités, initiatives prudentes, modes nuit et simulation longue durée](docs/BEHAVIOR_ENGINE.md)
-- [MemoryManager et OfflineController : mémoire SQLite, conservation et reprise réseau](docs/MEMORY_OFFLINE.md)
-- [MouthEngine V0.1 : bouche LED Matrix, démonstration, intégration et mesure sur Pi 3A+](docs/MOUTH_ENGINE.md)
-- [Déploiement progressif sur le Pi : audit, transfert isolé et tests matériels](docs/PI_DEPLOYMENT.md)
-- [Rapport des vérifications réellement effectuées et restantes](docs/DEPLOYMENT_STATUS.md)
-- [Intégration matérielle V1 : jack, Arduino, vision et démarrage autonome](docs/HARDWARE_INTEGRATION_V1.md)
-- [GazeTracker V0.1 : suivi simulé, diagnostic et intégration vision](docs/GAZE_TRACKER.md)
-- [Proposition de protocole horizontal Arduino, non appliquée](docs/GAZE_PROTOCOL_PROPOSAL.md)
-- [Rapport GazeTracker : mesures réelles sur le Pi et limites de validation](docs/GAZE_REPORT_V01.md)
-- [Interactions V1.1 : candidat Arduino, retour d'état bouche et validations restantes](docs/INTERACTIONS_V11.md)
-- [Interactions V1.1 : résultats matériels, suivi réel et préparation cloud](docs/INTERACTIONS_V11_HARDWARE_REPORT.md)
-- [Cloud et session vocale explicite avec coupure automatique du microphone](docs/CLOUD_VOICE_SESSIONS.md)
-- [Page locale pour lancer et arrêter une conversation vocale](docs/CONVERSATION_CONTROL.md)
-- [Companion V1.2 : mobile HTTPS, dialogue continu et mise en service du regard](docs/COMPANION_V12.md)
-- [Correctifs V1.2 : voix longue et limites du service cloud](docs/VOICE_FIX_V12.md)
-- [Consolidation : suivi périphérique, paupières dynamiques, audit et limites](docs/CONSOLIDATION_2026-12-06.md)
-- [Eyes V0.10 : couplage des paupières et validation mécanique](firmware/volpe_eyes_v010/README.md)
-- [Flash V0.10, nettoyage réversible, environnement isolé et restauration](docs/CLEANUP_2026-12-06.md)
-- [Candidat V0.11 : essai temporaire d'ouverture des quatre paupières](docs/LID_GROUP_TEST_V011.md)
-
-Utiliser le déploiement versionné décrit dans [PI_DEPLOYMENT](docs/PI_DEPLOYMENT.md).
-`install.sh` et `update.sh` concernent la pile historique : ils refusent désormais
-de s'exécuter lorsqu'une installation Brain Embedded est présente.
-Les adresses `192.0.2.10`, `198.51.100.20`, le compte `volpe` et le nom
-`Hotspot-Volpe` dans les exemples remplacent les paramètres privés du propriétaire.
-
-Essai local sans matériel ni dépendance Python supplémentaire (Python 3.9+) :
-
-```bash
-python3 -m unittest discover -s tests -v
-python3 -m volpe --config config/pi-core.json --text Bonjour
-```
-
-Les sections ci-dessous décrivent l'architecture historique conservée.
-
-**Volp-E** (prononcé *Volpi*) est un projet de robot compagnon construit autour d'une Raspberry Pi, d'un écran 5 pouces, d'une caméra et d'un cerveau externe optionnel sur PC.
-
-L'objectif est de lui donner progressivement une présence crédible : regarder les personnes autour de lui, réagir à leur proximité, exprimer différents états, parler, mémoriser des événements récents et, à terme, interagir physiquement avec son environnement.
-
-Le projet est encore en développement et évolue au fil des prototypes.
-
-## État actuel
-
-La version actuelle sait notamment :
-
-- afficher un visage expressif sur l'écran 5 pouces ;
-- détecter et suivre une présence via la caméra ;
-- utiliser Coral / PyCoral pour la vision ;
-- adapter son état selon la proximité et la présence d'une personne ;
-- maintenir une mémoire courte en RAM ;
-- gérer plusieurs humeurs internes (`calm`, `curious`, `attentive`, `searching`, `sleepy`, `happy`, `dreaming`) ;
-- envoyer son état et des images vers un **Desktop Brain** sur PC ;
-- sélectionner des phrases selon le contexte dans `desktop-brain/phrases.json` ;
-- produire une voix via Piper sur le PC, avec `espeak-ng` comme solution de secours sur la Raspberry Pi ;
-- passer automatiquement en veille après une période sans présence.
-
-## Architecture
-
-```text
-                         ┌─────────────────────────┐
-                         │       Desktop PC        │
-                         │                         │
-                         │  volpe_desktop_brain.py │
-                         │  phrases.json           │
-                         │  Piper / TTS             │
-                         │  HTTP :8787              │
-                         └───────────▲─────────────┘
-                                     │
-                           réseau local / HTTP
-                                     │
-                                     ▼
-┌────────────────────────────────────────────────────┐
-│                  Raspberry Pi                     │
-│                                                   │
-│  volpe-brain :8765                                │
-│  vision + Coral                                   │
-│  mémoire courte                                   │
-│  visage / framebuffer                             │
-│  synthèse vocale locale de secours                │
-└───────────────┬────────────────────────────────────┘
-                │
-                ▼
-        Écran • Caméra • Audio
-```
-
-## Structure du dépôt
-
-```text
-Volp-E/
-├── assets/
-│   └── images/
-│       ├── volpe-hero.jpg
-│       └── progress/
-├── bin/
-├── brain/
-├── config/
-├── desktop-brain/
-├── face/
-├── hardware/
-├── models/
-├── systemd/
-├── tools/
-├── vision/
-├── install.sh
-├── update.sh
-└── README.md
-```
-
-## Installation sur la Raspberry Pi
-
-Après avoir copié le projet sur la Pi :
-
-```bash
-cd ~/volp-e-pi
-sudo ./install.sh
-sudo reboot
-```
-
-Pour une mise à jour lorsque les dépendances système sont déjà installées :
-
-```bash
-cd ~/volp-e-pi
-sudo ./update.sh
-```
-
-### Services principaux
-
-```bash
-sudo systemctl status volpe-brain.service --no-pager
-sudo systemctl status volpe-vision.service --no-pager
-sudo systemctl status volpe-face-fb.service --no-pager
-```
-
-## API locale de la Pi
-
-Le cerveau local écoute sur :
-
-```text
-http://127.0.0.1:8765
-```
-
-Quelques commandes utiles :
-
-```bash
-curl 'http://127.0.0.1:8765/api/mode?mode=normal'
-curl 'http://127.0.0.1:8765/api/mode?mode=sleepy'
-curl 'http://127.0.0.1:8765/api/mode?mode=alert'
-curl 'http://127.0.0.1:8765/api/mode?mode=standby'
-curl 'http://127.0.0.1:8765/api/state'
-```
-
-## Desktop Brain
-
-Le cerveau PC se trouve dans :
-
-```text
-desktop-brain/
-```
-
-Depuis Windows PowerShell :
-
-```powershell
-cd desktop-brain
-.\start-desktop-brain.ps1
-```
-
-Il écoute sur :
-
-```text
-http://0.0.0.0:8787
-```
-
-Sur la Pi, renseigner l'adresse du PC dans :
-
-```text
-/etc/default/volp-e
-```
-
-Exemple :
-
-```bash
-VOLPE_EXTERNAL_BRAIN_URL=http://IP_DU_PC:8787
-```
-
-Puis :
-
-```bash
-sudo systemctl restart volpe-brain.service
-curl 'http://127.0.0.1:8765/api/external/check'
-```
-
-## Banque de phrases
-
-Les phrases du Desktop Brain sont stockées dans :
-
-```text
-desktop-brain/phrases.json
-```
-
-Elles sont classées selon le contexte :
-
-- personne très proche ;
-- personne à distance normale ;
-- personne éloignée ;
-- aucune présence ;
-- retour d'une présence ;
-- présence continue ;
-- perte d'une présence ;
-- humeur joyeuse ;
-- humeur fatiguée ;
-- humeur curieuse.
-
-Cette banque est volontairement personnelle : elle sert à construire progressivement la personnalité propre de Volp-E.
-
-## Personnalité
-
-La personnalité générale est configurée dans :
-
-```text
-config/personality.json
-```
-
-Elle pilote notamment :
-
-- le nom et la prononciation ;
-- la chaleur et la curiosité ;
-- le niveau de bavardage ;
-- la vitesse d'évolution de l'énergie, de la curiosité et de la familiarité ;
-- certains seuils d'attention liés à la caméra.
-
-## Voix
-
-Le Desktop Brain tente d'abord d'utiliser **Piper** pour produire la voix.
-
-Si le serveur PC n'est pas disponible, la Raspberry Pi peut utiliser **espeak-ng** comme solution de secours.
-
-Test manuel :
-
-```bash
-curl 'http://127.0.0.1:8765/api/say?text=Bonjour%20je%20suis%20Volp-E'
-```
-
-## Matériel 3D
-
-Les éléments mécaniques destinés au projet peuvent être conservés dans :
-
-```text
-hardware/3d/
-```
-
-Les STL peuvent ainsi évoluer avec le logiciel tout en restant séparés du code.
-
-## Journal visuel du projet
-
-Les photos d'avancement sont conservées dans :
-
-```text
-assets/images/progress/
-```
-
-Exemple de convention de nommage :
-
-```text
-2026-08-16-volpe-desktop-brain.jpg
-2026-08-20-camera-mount-v2.jpg
-2026-09-02-head-pan-tilt.jpg
-```
-
-Cela permet de garder une trace visuelle de l'évolution de Volp-E sans mélanger les photos avec le code.
-
-
-## Journal de bord
-
-### 16–17 août 2026 — Remise à plat et grosse évolution logicielle
-
-Cette session marque une étape importante du projet : la version fonctionnelle réellement utilisée par Volp-E a été récupérée depuis la Raspberry Pi après qu'une copie locale du projet ait été altérée.
-
-Principales évolutions :
-
-- récupération de la version fonctionnelle présente dans `/opt/volp-e` sur la Raspberry Pi ;
-- sauvegarde des services `systemd`, de la configuration et de l'environnement logiciel de la Pi ;
-- reconstruction d'un dépôt GitHub propre à partir de cette version fonctionnelle ;
-- conservation des STL, de la documentation et des éléments historiques du projet ;
-- nettoyage des anciens fichiers temporaires, backups et assets devenus inutiles ;
-- intégration du nouveau système de visage **Face V2** et de ses nouveaux assets ;
-- ajout du modèle Coral / Edge TPU utilisé par la vision ;
-- ajout d'une galerie et d'une photo du prototype actuel dans le dépôt ;
-- remplacement de la banque de phrases de démonstration par une première banque de phrases entièrement personnelle ;
-- modification du Desktop Brain pour varier davantage les catégories de phrases ;
-- ajout d'une mémoire anti-répétition afin d'éviter que Volp-E répète les mêmes phrases trop souvent ;
-- la familiarité n'impose plus systématiquement l'humeur `happy` : elle influence désormais le choix des réactions au lieu de le verrouiller ;
-- test et adoption de la voix masculine **Piper Tom Medium** pour le Desktop Brain ;
-- ajout d'un lanceur Windows `.cmd` permettant de démarrer facilement le Desktop Brain avec la bonne voix sans dépendre de la politique d'exécution PowerShell.
-
-À la fin de cette session, Volp-E démarre correctement avec son visage actuel, sa vision, son Desktop Brain, sa banque de phrases personnelle et sa nouvelle voix masculine.
-
-## Roadmap
-
-Prochaines pistes de développement :
-
-- enrichir la personnalité et la banque de phrases ;
-- améliorer l'analyse d'image côté PC ;
-- poursuivre le suivi pan/tilt de la tête ;
-- intégrer les mouvements du bras robotique ;
-- ajouter progressivement locomotion et interactions physiques ;
-- faire évoluer la mémoire et les comportements autonomes ;
-- documenter les versions mécaniques et électroniques.
-
-## Galerie
-
-### Prototype actuel — août 2026
+[Version stable v1.3.0](https://github.com/lievren/Volp-E/releases/tag/v1.3.0) · [Utiliser l’application](#utiliser-volp-e) · [Documentation](docs/) · [Journal de bord](docs/JOURNAL.md)
 
 <p align="center">
-  <img src="assets/images/progress/2026-08-16-volpe-prototype.jpg" alt="Prototype Volp-E - août 2026" width="560">
+  <img src="assets/images/progress/2026-12-06-volpe-mechanical-eyes.jpg" alt="Prototype de Volp-E avec ses deux yeux mécaniques, sa caméra et son sourire bleu sur écran HDMI" width="380">
 </p>
 
----
+Le **Raspberry Pi 3A+ de 512 Mo** exécute le Brain, pilote les expressions et héberge l’application Companion. Le PC peut rester éteint. La conversation complète utilise Internet pour la transcription et la génération des réponses. La voix, la bouche et le suivi visuel fonctionnent sur le robot.
 
-<p align="center">
-  <strong>Volp-E est un projet expérimental en développement continu.</strong>
-</p>
+## Utiliser Volp-E
 
+Sur un robot déjà configuré, connecte le téléphone ou le PC au même réseau que Volp-E. Ouvre [Companion en HTTPS](https://volpe.local:9443/) et associe l’appareil. Pour la première connexion, suis le [guide du certificat et de l’association](docs/COMPANION_V12.md). Sur le partage de connexion du téléphone, si le nom local échoue, utilise l’adresse IP actuelle du robot avec le port `9443`. Vérifie le certificat avant de continuer.
 
-## Audit embarqué du 23 décembre 2026
+| Dans Companion | Ce que tu peux faire |
+| --- | --- |
+| [Conversation](docs/CONVERSATION_CONTROL.md) | Lancer une session de 60 secondes ou le mode Continu, interrompre la voix et arrêter l’écoute. |
+| [État du robot](docs/COMPONENT_STATUS.md) | Consulter les mesures disponibles sur les composants et la conversation sans ouvrir le micro ni déclencher d’appel payant. |
+| [Commandes servos](docs/SERVO_MAINTENANCE.md) | Demander le maintien au neutre pour contrôler l’alignement, vérifier la confirmation de l’Arduino et reprendre les animations. |
+| [Contrôle](docs/SYSTEM_CONTROL.md) | Redémarrer le Brain, la bouche, la vision, la passerelle mobile ou le Pi. L’[extinction du Pi](docs/POWER-MANAGEMENT.md) demande confirmation. |
+| [Calibration](docs/SERVO_CALIBRATION.md) | Régler le regard vertical par pas de 1, 5, 10 ou 50 µs et enregistrer ses trois positions de référence. Cette opération est réservée à la maintenance. |
 
-État matériel et limites de production : [HARDWARE-BASELINE](docs/HARDWARE-BASELINE.md).
-Résultats, sauvegardes et architecture : [SYSTEM-AUDIT](docs/SYSTEM-AUDIT.md).
-Mesures et limites : [CONVERSATION-PERFORMANCE](docs/CONVERSATION-PERFORMANCE.md).
-Extinction confirmée depuis l'application : [POWER-MANAGEMENT](docs/POWER-MANAGEMENT.md).
-Préparation audio future : [RESPEAKER-INTEGRATION](docs/RESPEAKER-INTEGRATION.md).
-Suite : [ROADMAP](docs/ROADMAP.md).
-Ces documents datés complètent les anciens rapports de déploiement ; leurs valeurs ne doivent pas être remplacées par les anciennes calibrations.
+**Pour mettre Volp-E en veille**, ouvre Conversation et choisis **Mode veille**. Il interrompt la conversation, coupe le micro, ferme les paupières et suspend le suivi. Le Pi reste accessible. Choisis **Réveiller Volp-E** pour reprendre les animations. [Détails de la veille](docs/SLEEP_MODE.md)
+
+Le maintien au neutre laisse les servos alimentés. Avant un démontage, coupe leur alimentation et vérifie l’arrêt des mécanismes. Préserve les calibrations propres à ton montage.
+
+## Ce qui change avec la v1.3.0
+
+### Une réponse qui commence dès la première phrase
+
+Le Brain peut lire la première phrase exploitable pendant que l’IA génère la suite. **Obsidienne V4**, le profil local par défaut basé sur eSpeak NG, adapte le débit et la hauteur à la ponctuation. Le dictionnaire phonétique corrige la prononciation de mots comme « tournevis » et « secours » sans changer le texte de la réponse.
+
+MouthEngine affiche le repos, l’écoute, la réflexion et la parole, ainsi que la joie, la surprise et la fatigue. Pendant la lecture, il utilise le niveau du signal audio pour moduler l’ouverture de la bouche sur l’écran HDMI de 5 pouces, orienté à 180°.
+
+[Voix et prononciation](docs/VOIX-LOCALE.md) · [MouthEngine](docs/MOUTH_ENGINE.md) · [Délais de conversation](docs/CONVERSATION-PERFORMANCE.md)
+
+### Écouter tout en gardant les yeux animés
+
+Le ReSpeaker XVF3800 assure la capture et la sortie audio USB sur le prototype. Le Brain compare les deux canaux du micro et ajuste le seuil de détection après un mouvement des servos. Ce filtre réduit les faux déclenchements. Le bruit mécanique peut encore s’entendre dans une phrase.
+
+Pendant la lecture, le Brain limite les crêtes et ajuste temporairement le mixeur du ReSpeaker. Il rétablit ensuite les niveaux précédents. Le jack du Pi reste une solution de repli configurable.
+
+[Filtrage du micro](docs/RESPEAKER-INTEGRATION.md) · [Sortie audio, coexistence USB et retour au jack](docs/USB-CORAL-RESPEAKER.md)
+
+### Un regard sur deux axes
+
+GazeTracker réutilise les détections de personnes de la caméra et du Coral USB. Il stabilise la sélection quand plusieurs personnes sont visibles, lisse les déplacements et ramène progressivement le regard au centre après la perte de cible. Le suivi temporaire ne sert pas à identifier les personnes.
+
+L’Arduino Uno équipé du [firmware Eyes V0.14](firmware/volpe_eyes_v014/README.md) pilote les six servos via le PCA9685. Le canal **0** commande le regard horizontal, le **3** le regard vertical et les **1, 2, 4 et 5** les paupières. Les clignements et les expressions accompagnent les mouvements du regard.
+
+La [sélection de la personne qui parle](docs/SPEAKER-GAZE.md) reste **désactivée**. Les [mesures acoustiques](docs/DIAGNOSTIC-XVF3800.md) ne permettent pas encore de relier les angles du ReSpeaker aux positions dans l’image de façon fiable. La calibration sera reprise avec le châssis définitif.
+
+## Données et fonctionnement hors ligne
+
+- Le microphone reste coupé hors session demandée. Les prises de parole spontanées sont désactivées sur le prototype.
+- Pendant une session cloud, les segments de parole détectés sont transmis à OpenAI pour transcription. Les limites locales de requêtes, de durée audio et de dépenses s’appliquent aussi en mode Continu.
+- Le Brain gère sa mémoire locale avec SQLite. En cas de perte d’Internet, les commandes locales et les animations restent disponibles. Les réponses libres dépendent du retour des services cloud.
+
+[Sessions vocales](docs/CLOUD_VOICE_SESSIONS.md) · [Fournisseur IA et budgets](docs/AI_PROVIDER.md) · [Mémoire et reprise réseau](docs/MEMORY_OFFLINE.md) · [Comportements](docs/BEHAVIOR_ENGINE.md)
+
+## Résultats sur le prototype
+
+| Vérification | Résultat observé |
+| --- | --- |
+| Tests automatisés sur le Pi | 109 tests réussis lors de la validation audio |
+| Sortie USB avec suivi actif | 10 cycles silencieux, puis 8 lectures supplémentaires après déploiement |
+| Conversation sur le ReSpeaker | Deux réponses audibles après un premier essai perturbé par des erreurs réseau de transcription |
+| Fin de parole → lancement de la lecture | 4,41 s et 3,14 s sur ces deux réponses |
+| Suivi visuel en fin de session | 6,05 images/s, aucune erreur de commande du regard |
+
+Deux alertes USB sont apparues au redémarrage des services. Aucune nouvelle alerte n’a été relevée pendant les essais suivants. Le démarrage à froid de tous les services ensemble et l’endurance sur plusieurs heures restent à vérifier.
+
+## Déploiement et maintenance
+
+Les quatre services systemd exécutent le [Brain Embedded](volpe/), Companion, MouthEngine et la vision. Pour intervenir sur une installation existante, commence par relever les versions et les calibrations actives, puis sauvegarde séparément la configuration et les données locales.
+
+1. Consulter l’[audit système](docs/SYSTEM-AUDIT.md) et l’[inventaire matériel](docs/HARDWARE-BASELINE.md).
+2. Préparer le [déploiement progressif](docs/PI_DEPLOYMENT.md) et le retour arrière. Les scripts `install.sh` et `update.sh` concernent l’ancienne architecture.
+3. Vérifier le [suivi vertical](docs/VERTICAL_GAZE_V09.md), la [fluidité du regard](docs/GAZE_FLUIDITY.md) et la [configuration USB du prototype](docs/USB-CORAL-RESPEAKER.md) avant les essais combinés. Le réglage du pilote USB est propre au Pi testé.
+
+Les documents datés retracent les étapes du projet. Certains décrivent encore le jack, le suivi simulé ou d’anciens firmwares. Pour l’état de la v1.3.0, consulter les [notes de version](https://github.com/lievren/Volp-E/releases/tag/v1.3.0).
+
+[Vue d’ensemble du prototype](assets/images/progress/2026-12-06-volpe-workbench.jpg) · [Ancienne architecture Desktop Brain](https://github.com/lievren/Volp-E/blob/823173d909e85161f963cc40fa65bedd89275cd8/README.md#desktop-brain) · [Feuille de route](docs/ROADMAP.md)
