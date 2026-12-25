@@ -1,7 +1,7 @@
 """French eSpeak spellings for playback only. Keep ambiguous verbs intact."""
 import re
 
-WORDS = {"tournevis": "tournevisse"}
+WORDS = {"tournevis": "tournevisse", "secours": "secourre"}
 _WORD = re.compile(r"\b(?:" + "|".join(map(re.escape, WORDS)) + r")\b", re.I)
 _SCREW = re.compile(
     r"\b(une|la|cette|ma|ta|sa|les|des|ces|mes|tes|ses|deux|trois|quatre|"

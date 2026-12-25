@@ -5,6 +5,11 @@ from volpe.audio import AudioManager
 
 
 class VoiceProfiles(unittest.TestCase):
+    def test_secours_final_r(self):
+        text = "Pièces de secours. Au SECOURS ! Un secouriste vient secourir."
+        self.assertEqual(local_voice(text, "robot", 90, 160)[1],
+                         "Pièces de secourre. Au secourre ! Un secouriste vient secourir.")
+
     def test_spoken_copy(self):
         original = "Tu tiens encore à tes TOURNEVIS et aux deux vis ?"
         for name in ("robot", "classic", "robot_bright"):
