@@ -15,6 +15,7 @@ from .audio_interaction import ListeningContext
 from .audio_listener import AudioListener
 from .audio_segments import ListeningSettings
 from .ai_types import ProviderError
+from .voice_profile import local_voice, validate_profile
 
 
 class _OutputCancellation:
@@ -35,7 +36,10 @@ class AudioManager:
     def __init__(self, enabled=False, timeout=12, runner=subprocess.run, recognizer=None,
                  *, settings=None, microphone_device="default", silent=False,
                  segment_transcriber=None, clock=time.monotonic, output_device="default",
-                 local_tts_amplitude=70, local_tts_rate=175, local_tts_max_seconds=60):
+                 local_tts_amplitude=70, local_tts_rate=175, local_tts_max_seconds=60,
+                 local_voice_profile="classic"):
+        validate_profile(local_voice_profile)
+        self.local_voice_profile = local_voice_profile
         if type(local_tts_amplitude) is not int or not 1 <= local_tts_amplitude <= 100:
             raise ValueError('local_tts_amplitude must be in 1..100')
         self.local_tts_amplitude = local_tts_amplitude
@@ -84,7 +88,8 @@ class AudioManager:
         return cls(config.audio_enabled, config.audio_timeout, settings=config.listening,
                    microphone_device=config.microphone_device, silent=config.audio_silent,
                    output_device=config.audio_output_device, local_tts_amplitude=config.local_tts_amplitude,
-                   local_tts_rate=config.local_tts_rate, local_tts_max_seconds=config.local_tts_max_seconds)
+                   local_tts_rate=config.local_tts_rate, local_tts_max_seconds=config.local_tts_max_seconds,
+                   local_voice_profile=config.local_voice_profile)
 
     def configure_listening(self, *, context_provider, on_text, busy=lambda: False,
                             on_utterance=lambda seconds: None):
@@ -265,14 +270,14 @@ class AudioManager:
 
     def _speak_process(self, text):
         """Supervise real TTS so silent mode also interrupts current playback."""
+        args, text = local_voice(text, self.local_voice_profile, self.local_tts_amplitude, self.local_tts_rate)
         if self.output_device != "default":
             # A short temporary PCM clip gives ALSA an explicit output device
             # and supplies real levels to Mouth. Never persist conversation audio.
             with tempfile.TemporaryDirectory(prefix='volpe-tts-') as folder:
                 path = Path(folder) / 'speech.wav'
-                result = self._play_process(['espeak-ng', '-v', 'fr', '-a', str(self.local_tts_amplitude),
-                                             '-s', str(self.local_tts_rate), '-w',
-                                             str(path), '--stdin'], text, text_mode=True, phase='preparing')
+                result = self._play_process(args + ['-w', str(path), '--stdin'], text,
+                                            text_mode=True, phase='preparing')
                 if result != 'spoken':
                     return result
                 if self.performance is not None:self.performance.mark("tts_ready")
@@ -280,8 +285,7 @@ class AudioManager:
                 if self._is_output_cancelled():
                     return 'silent' if self.silent else 'interrupted'
                 return self._play_process(self._pcm_command(rate), pcm, sample_rate=rate)
-        return self._play_process(["espeak-ng", "-v", "fr", "-a", str(self.local_tts_amplitude),
-                                   '-s', str(self.local_tts_rate), "--stdin"], text, text_mode=True)
+        return self._play_process(args + ["--stdin"], text, text_mode=True)
 
     def _pcm_command(self, rate):
         return ['aplay', '-q', '-D', self.output_device, '-t', 'raw', '-f', 'S16_LE',
@@ -395,8 +399,8 @@ class AudioManager:
                 if self.runner is subprocess.run:
                     return self._speak_process(text)
                 self._notify_activity("speaking")
-                self.runner(["espeak-ng", "-v", "fr", '-a', str(self.local_tts_amplitude),
-                             '-s', str(self.local_tts_rate), "--stdin"], input=text,
+                args, spoken = local_voice(text, self.local_voice_profile, self.local_tts_amplitude, self.local_tts_rate)
+                self.runner(args + ["--stdin"], input=spoken,
                             text=True, check=True, timeout=self.timeout,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             finally:

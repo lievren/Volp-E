@@ -116,6 +116,7 @@ def components_state(core):
         'system':core._telemetry.snapshot(),'session':core.voice_session.snapshot(),
         'audio':{**audio,'input_device':core.audio.microphone_device,'output_device':core.audio.output_device,
                  'tts_rate':core.audio.local_tts_rate,'tts_amplitude':core.audio.local_tts_amplitude,
+                 'voice_profile':core.audio.local_voice_profile,
                  'max_utterance_seconds':core.audio.settings.max_segment_ms/1000},
         'eyes':{'connection':core.eyes.status,'mode':core.eyes.firmware_mode,
                 'firmware_profile':core.eyes.firmware_version,'firmware_verified':core.eyes._firmware_verified,

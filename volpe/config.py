@@ -14,6 +14,7 @@ from .offline import OfflineSettings
 from .mouth_settings import MouthSettings
 from .gaze_settings import GazeSettings
 from .conversation_settings import ConversationSettings
+from .voice_profile import validate_profile
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,7 @@ class Config:
     audio_timeout: float = 12.0
     audio_output_device: str = "default"
     local_tts_amplitude: int = 70  # espeak 0..100, never its 200% boost range
+    local_voice_profile: str = "classic"
     local_tts_rate: int = 175  # Words/minute; espeak's previous implicit default.
     local_tts_max_seconds: float = 60  # Playback bound, separate from synthesis/API timeouts.
     serial_port: str = ""
@@ -117,6 +119,7 @@ class Config:
             raise ValueError("audio_enabled must be boolean")
         if type(self.local_tts_amplitude) is not int or not 1 <= self.local_tts_amplitude <= 100:
             raise ValueError('local_tts_amplitude must be in 1..100')
+        validate_profile(self.local_voice_profile)
         if type(self.local_tts_rate) is not int or not 100 <= self.local_tts_rate <= 250:
             raise ValueError('local_tts_rate must be in 100..250')
         if (type(self.local_tts_max_seconds) not in (int,float)
