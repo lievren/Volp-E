@@ -10,6 +10,12 @@ Après sauvegarde du fichier de démarrage, le paramètre dwc_otg.fiq_fsm_mask=3
 
 Le démarrage de la vision a été retardé manuellement pour l’essai. Une fois le Coral actif, dix lectures silencieuses successives ont abouti avec 372 images et 281 commandes, sans erreur de regard. Une phrase V4 était audible. Deux avertissements FSM NP ont été observés lors du redémarrage des services. Huit lectures silencieuses via AudioManager ont ensuite réussi sans nouvelle alerte. Un démarrage à froid complet et une endurance de plusieurs heures restent à contrôler.
 
+## Validation depuis l’application
+
+Lors du premier essai, le Brain a signalé des erreurs réseau pendant la transcription. Au second essai, deux réponses Obsidienne V4 ont été entendues sur le ReSpeaker. Le délai entre la fin de parole et le lancement de la lecture était de 4,41 s puis 3,14 s. En fin de session, le suivi était actif à 6,05 images/s, sans erreur de commande du regard. Le microphone était coupé.
+
+Voir aussi le [diagnostic des faisceaux du XVF3800](DIAGNOSTIC-XVF3800.md). La localisation acoustique reste à reprendre après assemblage du châssis.
+
 ## Exploitation
 
 La configuration audio_output_device utilise plughw:CARD=Array,DEV=0. Le Brain vérifie la carte et les contrôles PCM, limite les crêtes avant l’analyse pour la bouche et restaure les deux réglages du mixeur après chaque lecture. Après un arrêt forcé ou une déconnexion, vérifier les niveaux avec amixer -c Array scontents avant de reprendre. Une limite de crête numérique ne constitue pas une protection thermique du haut-parleur.
