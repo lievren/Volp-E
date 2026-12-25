@@ -33,7 +33,7 @@ class Config:
     audio_timeout: float = 12.0
     audio_output_device: str = "default"
     local_tts_amplitude: int = 70  # espeak 0..100, never its 200% boost range
-    local_voice_profile: str = "classic"
+    local_voice_profile: str = "obsidienne_v4"
     local_tts_rate: int = 175  # Words/minute; espeak's previous implicit default.
     local_tts_max_seconds: float = 60  # Playback bound, separate from synthesis/API timeouts.
     serial_port: str = ""

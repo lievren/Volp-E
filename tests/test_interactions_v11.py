@@ -79,7 +79,7 @@ class InteractionTests(unittest.TestCase):
                 replace(cfg, local_tts_amplitude=value)
 
     def test_tts_rate_is_configurable_on_both_output_paths(self):
-        cfg = replace(load_config(ROOT / 'config/pi-core.json'), local_tts_rate=160)
+        cfg = replace(load_config(ROOT / 'config/pi-core.json'), local_tts_rate=160, local_voice_profile="classic")
         audio = AudioManager.from_config(cfg)
         audio._play_process = Mock(return_value='interrupted')
         for device in ('default', 'plughw:CARD=Headphones,DEV=0'):

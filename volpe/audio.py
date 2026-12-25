@@ -15,7 +15,7 @@ from .audio_interaction import ListeningContext
 from .audio_listener import AudioListener
 from .audio_segments import ListeningSettings
 from .ai_types import ProviderError
-from .voice_profile import local_voice, validate_profile
+from .voice_profile import local_voice, validate_profile, obsidienne_pcm
 
 
 class _OutputCancellation:
@@ -271,7 +271,7 @@ class AudioManager:
     def _speak_process(self, text):
         """Supervise real TTS so silent mode also interrupts current playback."""
         args, text = local_voice(text, self.local_voice_profile, self.local_tts_amplitude, self.local_tts_rate)
-        if self.output_device != "default":
+        if self.output_device != "default" or self.local_voice_profile == "obsidienne_v4":
             # A short temporary PCM clip gives ALSA an explicit output device
             # and supplies real levels to Mouth. Never persist conversation audio.
             with tempfile.TemporaryDirectory(prefix='volpe-tts-') as folder:
@@ -280,8 +280,10 @@ class AudioManager:
                                             text_mode=True, phase='preparing')
                 if result != 'spoken':
                     return result
-                if self.performance is not None:self.performance.mark("tts_ready")
                 rate, pcm = self._read_phrase(path, rates=(16000, 22050, 24000), max_seconds=self.local_tts_max_seconds)
+                if self.local_voice_profile == "obsidienne_v4" and not self._is_output_cancelled():
+                    rate, pcm = obsidienne_pcm(pcm, rate, self.local_tts_amplitude)
+                if self.performance is not None:self.performance.mark("tts_ready")
                 if self._is_output_cancelled():
                     return 'silent' if self.silent else 'interrupted'
                 return self._play_process(self._pcm_command(rate), pcm, sample_rate=rate)
