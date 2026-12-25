@@ -2,6 +2,7 @@
 import math
 import time
 from .gaze_models import parse_frame
+from .direction import SpeakerDirection
 from .gaze_settings import GazeSettings, position_to_us,vertical_position_to_us
 
 PRIORITIES = {'STOP': 5, 'MANUAL': 4, 'INTERACTION': 3, 'TRACKING': 2, 'IDLE': 1}
@@ -57,6 +58,13 @@ class GazeTracker:
         self.epoch = 0
         self.phase = 'idle'
         self.resource_ok = True
+        self.speaker = SpeakerDirection(self.settings)
+        self.speaker_switches = 0
+
+    def allow_speaker(self, now):
+        return (self.settings.speaker_enabled and self.enabled and self.resource_ok
+                and self.mode(now) in ('TRACKING', 'IDLE')
+                and self.explicit_target is None and self.explicit_point is None)
 
     def _matches(self, a, b):
         limit = self.settings.max_target_jump if a.track_id and a.track_id == b.track_id else self.settings.association_radius
@@ -115,6 +123,9 @@ class GazeTracker:
             needs_switch = bool(explicit and (current is None or not self._matches(current, explicit[0])))
             if current is not None and not needs_switch:
                 self.explicit_point = None
+        speaker = self.speaker.choose(eligible, now) if self.allow_speaker(now) else None
+        if speaker is not None and speaker is not current:
+            needs_switch = True
         if current is not None and not needs_switch:
             self._clear_candidate()
             return
@@ -122,7 +133,7 @@ class GazeTracker:
         if not choices:
             self._clear_candidate()
             return
-        proposed = self._best(choices)
+        proposed = speaker or self._best(choices)
         coherent = (self.candidate is not None and self._matches(self.candidate, proposed)
                     and self.candidate_at is not None and at - self.candidate_at <= self.settings.frame_ttl_seconds)
         if not coherent:
@@ -135,6 +146,8 @@ class GazeTracker:
                                or at - self.last_seen >= self.settings.lost_hold_seconds)
         if (missing_long_enough and self.candidate_count >= self.settings.confirmation_frames
                 and at - self.candidate_since >= wait):
+            if speaker is not None:
+                self.speaker_switches += 1
             self._update_target(proposed, at)
             self.explicit_point = None
             self._clear_candidate()

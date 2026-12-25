@@ -238,6 +238,15 @@ class AudioManager:
         if enabled:
             self._output_cancelled.set()
 
+    def array_speech_active(self):
+        if not self.servo_motion or not self._listener:
+            return False
+        state = self._listener.snapshot()
+        at = state['acoustic_observed_at']
+        return (state['microphone_enabled'] and state['speech_active'] is True
+                and not state['acoustic_suppressed'] and at is not None
+                and 0 <= self.clock()-at < .15 and not self.output_busy())
+
     def listening_status(self):
         base = {"microphone_enabled": False, "capture": "mic_off", "processing": False,
                 "queued_segments": 0, "buffered_bytes": 0, "metrics": {}, "speech_active": None,

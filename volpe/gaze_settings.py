@@ -5,6 +5,9 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class GazeSettings:
+    speaker_enabled: bool = False
+    speaker_front_deg: float = 0.
+    speaker_scale: float = 1.
     enabled: bool = False
     simulation: bool = True
     hardware_authorized: bool = False
@@ -54,10 +57,13 @@ class GazeSettings:
     safety_margin_us: int = 100
 
     def __post_init__(self):
+        if type(self.speaker_enabled) is not bool or abs(self.speaker_scale) < .2:
+            raise ValueError('invalid speaker settings')
         for name in ('enabled', 'simulation', 'hardware_authorized', 'invert_x','vertical_enabled','invert_y'):
             if type(getattr(self, name)) is not bool:
                 raise ValueError('invalid gaze ' + name)
         for name, low, high in (
+            ('speaker_front_deg', 0, 359.99), ('speaker_scale', -3, 3),
             ('horizontal_range_fraction', .1, 1),
             ('tracking_gain', .5, 3),
             ('edge_softening', 0, .2), ('edge_start', .4, .9),

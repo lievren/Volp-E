@@ -49,6 +49,7 @@ class GazeRuntime:
         self._physical_sent = 0
         self._simulated_sent = 0
         self._last_latency = None
+        self.speech_active = lambda: False
 
     def _hardware_compatible(self):
         return (self.eyes.firmware_version in {'0.5','0.6','0.7','0.8','0.9','0.10','0.11','0.12','0.13','0.14'}
@@ -65,6 +66,14 @@ class GazeRuntime:
 
     def _run(self):
         while not self._stop.is_set():
+            if self.settings.speaker_enabled and not self.simulation:
+                try:
+                    now = self.clock()
+                    t = self.tracker
+                    t.speaker.poll(now, t.allow_speaker(now) and self.speech_active())
+                except Exception:
+                    self.tracker.speaker.clear()
+                    self.tracker.speaker.errors += 1
             try:
                 self.tick()
             except Exception as exc:
@@ -258,6 +267,10 @@ class GazeRuntime:
     def snapshot(self):
         with self._lock:
             return {**self.tracker.snapshot(), 'simulation': self.simulation,
+                    'speaker_enabled': self.settings.speaker_enabled,
+                    'speaker_hints': self.tracker.speaker.accepted,
+                    'speaker_errors': self.tracker.speaker.errors,
+                    'speaker_selections': self.tracker.speaker_switches,
                     'listening_hold': self._listening_hold,
                     'hardware_authorized': self.settings.hardware_authorized,
                     'hardware_compatible': self._hardware_compatible(),
