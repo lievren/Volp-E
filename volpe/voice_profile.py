@@ -1,5 +1,7 @@
 """Local French speech presets. No extra synthesis worker or network access."""
 
+from .pronunciation import for_speech
+
 # (eSpeak variant, pitch, speed adjustment in words/minute)
 PROFILES = {"classic": ("fr", 50, 0),
             "robot": ("fr+klatt3", 54, -5),
@@ -14,9 +16,9 @@ def validate_profile(name):
 def local_voice(text, name, amplitude, rate):
     """Return arguments and spoken copy, leaving chat history unchanged."""
     variant, pitch, adjustment = PROFILES[name]
+    spoken = for_speech(text)
     if name == "classic":
-        return ["espeak-ng", "-v", variant, "-a", str(amplitude), "-s", str(rate)], text
-    spoken = text
+        return ["espeak-ng", "-v", variant, "-a", str(amplitude), "-s", str(rate)], spoken
     ending = spoken.rstrip(" \t\r\n»”\"’')…")
     if ending.endswith("?"):
         pitch += 6

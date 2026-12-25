@@ -5,6 +5,16 @@ from volpe.audio import AudioManager
 
 
 class VoiceProfiles(unittest.TestCase):
+    def test_spoken_copy(self):
+        original = "Tu tiens encore à tes TOURNEVIS et aux deux vis ?"
+        for name in ("robot", "classic", "robot_bright"):
+            _, spoken = local_voice(original, name, 90, 160)
+            self.assertEqual(spoken, "Tu tien encore à tes tournevisse et aux deux visse ?")
+
+    def test_ambiguous_verbs_and_boundaries(self):
+        text = "Je vis ici. Tu vis à Paris. Les vis-à-vis. Tiens encore ! Dévisse."
+        self.assertEqual(local_voice(text, "classic", 90, 160)[1], text)
+
     def test_classic_unchanged(self):
         self.assertEqual(local_voice("Salut !", "classic", 100, 160),
                          (["espeak-ng", "-v", "fr", "-a", "100", "-s", "160"], "Salut !"))
