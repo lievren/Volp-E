@@ -307,6 +307,10 @@ class AudioManager:
         elif text_mode and phase == 'speaking':
             timeout = self.local_tts_max_seconds+3
         levels = None
+        if sample_rate is not None:
+            from .array_output import OUTPUT, limit_pcm, playback_levels
+            if self.output_device == OUTPUT:
+                content = limit_pcm(content)
         if sample_rate is not None and self._level_observer is not None:
             from .mouth_audio import pcm_levels
             levels = pcm_levels(content, sample_rate, max_seconds=self.local_tts_max_seconds)
@@ -317,6 +321,11 @@ class AudioManager:
         with tempfile.TemporaryFile() as stream:
             stream.write(content.encode('utf-8') if text_mode else content)
             stream.seek(0)
+            if sample_rate is not None and self.output_device == OUTPUT:
+                with playback_levels():
+                    if self._is_output_cancelled():
+                        return "silent" if self.silent else "interrupted"
+                    return self._supervise_process(command, stream, levels, phase, text_mode, timeout)
             return self._supervise_process(command, stream, levels, phase, text_mode, timeout)
 
     def _supervise_process(self, command, input_stream, levels, phase, text_mode, timeout):
