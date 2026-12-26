@@ -52,7 +52,7 @@ footer{font-size:13px;color:#91a9b4;padding:20px 4px;line-height:1.7}a{color:#7d
 <p><label><input type="checkbox" disabled style="width:auto"> Interventions spontanées — préparation uniquement</label></p>
 <p id="message" role="alert"></p>
 <p id="limits" class="note" role="status"></p>
-<p class="note">En démarrant, tu confirmes parler à Volp-E. Les segments de ta voix sont envoyés à l’API cloud, dans les limites configurées. Aucun audio n’est enregistré durablement.</p>
+<p class="note">En démarrant, tu confirmes parler à Volp-E. Préviens les personnes autour de toi. Les segments de parole captés, y compris les autres voix, sont envoyés à l’API cloud, dans les limites configurées. Aucun audio n’est enregistré durablement.</p>
 </section>
 <section id="status-panel" class="card" role="tabpanel" aria-labelledby="tab-status" hidden>
 <div class="status-head"><h1>État du robot</h1><button id="status-refresh" class="secondary">Actualiser</button></div>

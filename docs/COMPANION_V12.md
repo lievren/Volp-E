@@ -44,8 +44,9 @@ peuvent être envoyés au transcripteur. Le mode continue jusqu'à Arrêter, à 
 du Brain ou à une panne de capture ; un redémarrage ne le réactive pas.
 
 Les états présentés sont IDLE, LISTENING, PROCESSING, SPEAKING, WAITING.
+Le nombre de personnes visibles ne bloque pas la conversation. Les remarques sans question peuvent aussi recevoir une réponse.
 Le contexte d'attention dure par défaut 60 secondes, renouvelées après un tour
-accepté. Après une longue pause ou si plusieurs personnes sont visibles / une
+accepté. Après une longue pause ou si une
 autre conversation est signalée par un capteur fiable, les nouvelles demandes
 cloud sont bloquées. La capture/VAD reste locale ; le bouton **Je parle à Volp-E**
 réaffirme l'attention. Cette expiration de contexte n'est pas une durée maximale

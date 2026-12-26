@@ -6,7 +6,7 @@ désactivés ; la présence caméra seule n'autorise jamais la transcription.
 
 Pour valider la parole sans écoute permanente, le Brain expose une session
 explicite de **1 à 60 secondes** sur son API locale existante. L'opérateur doit
-confirmer qu'une seule personne s'adresse au robot dans un environnement calme.
+confirmer que la conversation s'adresse au robot et informer les participants de la transcription cloud.
 Cette déclaration est une autorisation de test, pas une observation de la caméra
 ni une reconnaissance d'identité.
 

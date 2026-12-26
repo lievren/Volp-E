@@ -398,16 +398,8 @@ class BrainCore:
     def _continuous_attention_safe(self):
         with self._sensor_lock:
             a = self._attention
-            if self.clock() - a.observed_at <= 2.5 and (a.person_count > 1 or a.other_conversation is True):
-                return False
-        gaze = self.gaze
-        if gaze is not None:
-            with gaze._lock:
-                tracker = gaze.tracker
-                if (tracker._frame_at is not None and self.clock()-tracker._frame_at <= gaze.settings.frame_ttl_seconds
-                        and sum(d.kind == 'person' for d in tracker._latest) > 1):
-                    return False
-        return True
+            # The number of visible people says nothing about who is talking.
+            return not (self.clock() - a.observed_at <= 2.5 and a.other_conversation is True)
 
     def companion_state(self):
         health = self.health()

@@ -1,6 +1,6 @@
 """One explicit bounded or continuous capture lease, independent of cloud sessions.
 
-The caller confirms one person is addressing the robot in a quiet setting.
+The caller confirms the group is addressing the robot.
 Outside that lease, the normal conservative context provider remains in charge.
 """
 import math
@@ -95,7 +95,7 @@ class ExplicitVoiceSession:
                 or (continuous and seconds is not None)
                 or (not continuous and (type(seconds) not in (float, int) or not math.isfinite(seconds)
                                         or not 1 <= seconds <= 60))):
-            raise ValueError('confirm exclusive attention and select 1..60 seconds')
+            raise ValueError('confirm attention and select 1..60 seconds')
         try:
             with self._lock:
                 if (self._timer is not None or self._stopping or self._owns_microphone

@@ -84,6 +84,25 @@ class ContinuousTests(unittest.TestCase):
                     self.assertFalse(core.listening_context().attention_to_robot)
             finally:core.close()
 
+    def test_group_can_comment_in_companion(self):
+        from volpe.audio_interaction import InteractionGate
+        with tempfile.TemporaryDirectory() as folder:
+            cfg = replace(load_config(Path(__file__).resolve().parents[1]/'config/pi-core.json'), memory_path=Path(folder)/'db')
+            core = BrainCore.from_config(cfg)
+            try:
+                with patch.object(core.audio, 'enable_microphone'), patch.object(core.audio, 'disable_microphone'):
+                    core.voice_session.start(continuous=True, attention_confirmed=True)
+                    core.observe_attention(person_count=2, attention_to_robot=True, nearby=True,
+                                           interlocutor_id='group', other_conversation=False)
+                    ctx = core.listening_context()
+                    self.assertEqual(InteractionGate().decide("On a fini le montage.", ctx, core.clock()), "probably_addressed")
+                    core.observe_attention(person_count=2, attention_to_robot=False, nearby=True,
+                                           interlocutor_id='group', other_conversation=True)
+                    self.assertFalse(core.listening_context().attention_to_robot)
+                    core.voice_session.stop()
+            finally:
+                core.close()
+
     def test_attention_configuration_is_bounded(self):
         for value in (True, 0, 301, float('nan')):
             with self.assertRaises(ValueError):ConversationSettings(value)
