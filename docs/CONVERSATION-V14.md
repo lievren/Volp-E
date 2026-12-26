@@ -33,3 +33,13 @@ python -m unittest discover -s tests
 2. Avec le propriétaire, ouvrir une session volontaire. Vérifier une question, une relance et une interruption pendant la génération puis pendant la lecture. Contrôler que ni la question ni la réponse précédente ne réapparaissent.
 3. Lors d’un essai autorisé, interrompre uniquement l’accès Internet, en conservant la liaison locale de Companion. Vérifier les indications de panne et la disponibilité des commandes locales. Rétablir Internet, poser une nouvelle question et vérifier que seule celle-ci reçoit une réponse.
 4. Arrêter l’écoute. Contrôler le micro coupé, la bouche au repos et le suivi actif si demandé. Consigner uniquement les compteurs et les délais. En cas de régression, rétablir la version sauvegardée.
+
+## Optimisation des délais
+
+Sur le ReSpeaker, une prise de parole continue d’au moins 1,2 s peut se terminer après 600 ms de silence avec le profil de production. Une hésitation détectée de 240 ms, une phrase courte ou une activité vocale résiduelle sur un canal préservent la temporisation longue. Le seuil configuré reste respecté. Pour revenir au délai fixe, régler end_silence_ms à 800. Vérifier notamment les pauses après les premiers mots et au milieu des questions longues.
+
+Les deux niveaux ALSA sont lus ensemble avant la lecture et restaurés séparément en sortie. Comparaison sur Pi 3A+, 12 paires de lectures seules, médianes de 104 et 57 ms. Cette mesure exclut le reste de la synthèse et la réponse cloud.
+
+Après une erreur réseau, la vérification des métadonnées du modèle est programmée après 3, 5 puis 8 secondes, puis toutes les 10 secondes pendant dix essais. Les intervalles augmentent ensuite à 15, 30 puis 60 secondes au maximum. La durée réseau des sondes et les appels déjà actifs peuvent allonger ces délais. Aucune phrase n’est renvoyée. Une sonde réussie n’efface ni les plafonds ni les refus d’accès.
+
+Pour mesurer la reprise, distinguer le retour de la route, la sonde réussie et la première transcription validée. Pour la latence, comparer à charge égale les échanges aboutis, hors interruptions et erreurs, en séparant les lectures suivant une coupure.

@@ -223,6 +223,7 @@ class AudioManager:
                     context_provider=self._context_provider, on_text=self._on_text,
                     on_utterance=self._on_utterance,
                     busy=lambda: self.output_busy() or self._busy_provider(), clock=self.clock)
+            self._listener.quick_end_ms = self.settings.end_silence_ms if self.servo_motion else None
             self._listener.servo_motion = self.servo_motion
             self._listener.performance=self.performance
             self._listener.start(source_factory)

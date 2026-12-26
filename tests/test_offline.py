@@ -49,6 +49,42 @@ class OfflineTests(unittest.TestCase):
         self.assertEqual(provider.transcribe_segment.call_count, 2)
         self.assertEqual(self.controller.snapshot()["channels"]["stt"]["state"], "online")
 
+    def test_network_probe_recovers_before_paid_retry(self):
+        probe = Mock(side_effect=[True, TimeoutError(), True])
+        self.assertTrue(self.controller.check_service(probe))
+        self.controller.report_unavailable("stt")
+        self.now[0] = 2.9
+        self.assertFalse(self.controller.check_service(probe))
+        self.now[0] = 3
+        self.assertFalse(self.controller.check_service(probe))
+        self.now[0] = 7
+        self.assertFalse(self.controller.check_service(probe))
+        self.now[0] = 8
+        self.assertTrue(self.controller.check_service(probe))
+        self.assertEqual(probe.call_count, 3)
+        self.assertEqual(self.controller.snapshot()["channels"]["stt"]["state"], "unknown")
+        self.assertEqual(self.controller.call("stt", lambda stop: "new"), "new")
+
+    def test_network_recovery_preserves_existing_audio_budget(self):
+        with self.assertRaises(ServiceOffline):
+            self.controller.call("stt", Mock(side_effect=BudgetExceeded("daily_budget")))
+        self.controller.report_unavailable("text")
+        self.now[0] = 3
+        self.assertTrue(self.controller.check_service(lambda *args: True))
+        self.assertEqual(self.controller.snapshot()["channels"]["stt"]["detail"], "daily_budget")
+
+    def test_recovery_after_minute_outage_never_replays_audio(self):
+        probe = Mock(side_effect=lambda *args: self.now[0] >= 60)
+        self.controller.report_unavailable("stt")
+        for second in range(1, 67):
+            self.now[0] = second
+            if self.controller.check_service(probe):
+                break
+        self.assertEqual(second, 66)
+        self.assertEqual(probe.call_count, 8)
+        self.assertEqual(self.controller.snapshot()["metrics"].get("attempts", 0), 0)
+        self.assertFalse(self.controller.check_service(probe))
+
     def test_wifi_is_not_assumed_to_prove_service_access(self):
         self.assertEqual(self.controller.snapshot()['mode'], 'unknown')
         self.assertFalse(self.controller.check_service(lambda stop, timeout: False))

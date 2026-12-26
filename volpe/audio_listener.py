@@ -43,6 +43,7 @@ class AudioListener:
         self.input_error = None
         self.gate = gate or InteractionGate()
         self.segmenter = SpeechSegmenter(self.settings)
+        self.quick_end_ms = None
         self._queue = queue.Queue(maxsize=self.settings.queue_size)
         self._lock = threading.RLock()
         self._stop = threading.Event()
@@ -262,7 +263,9 @@ class AudioListener:
                         voiced = self.vad.is_speech(frame, self.settings.sample_rate)
                     short_before = self.segmenter.too_short
                     rejected_before = self.segmenter.too_long
-                    started, segment = self.segmenter.feed(frame, voiced, self.clock())
+                    # Keep listening while either raw channel suggests a new onset.
+                    quick = self.quick_end_ms if gate and not any(gate.raw) else None
+                    started, segment = self.segmenter.feed(frame, voiced, self.clock(), quick_end_ms=quick)
                     if self.segmenter.too_long != rejected_before:
                         self.input_error = 'utterance_too_long'
                     if (self.segmenter.too_short != short_before and not self._processing

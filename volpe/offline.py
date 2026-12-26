@@ -72,6 +72,10 @@ class _Circuit:
     trial: bool = False
 
 
+# Bounded metadata checks after a network failure, in seconds.
+_RECOVERY_DELAYS = (3, 5, 8) + (10,) * 10 + (15, 30, 60)
+
+
 class OfflineController:
     def __init__(self, configured=False, *, retry_seconds=30, settings=None, clock=time.monotonic,
                  enabled_channels=CHANNELS):
@@ -91,6 +95,7 @@ class OfflineController:
         self._notice_at = float("-inf")
         self._offline_notified = False
         self._probe_at = 0
+        self._wake_monitor = threading.Event()
 
     def _channel(self, channel):
         if channel not in CHANNELS:
@@ -139,7 +144,17 @@ class OfflineController:
             if not self.configured:
                 return
             for name in CHANNELS if reason == "network" else (channel,):
+                previous = self._circuits[name]
+                # A network outage cannot supersede a quota or access denial.
+                if reason == "network" and previous.state == "offline" and previous.reason != "network":
+                    continue
                 self._unavailable(name, reason)
+            text = self._circuits["text"]
+            if reason == "network" and text.reason == "network":
+                # Probe metadata independently of paid requests. Slow down on long outages.
+                delay = _RECOVERY_DELAYS[min(text.failures, len(_RECOVERY_DELAYS)) - 1]
+                self._probe_at = self.clock() + min(delay, self.settings.probe_interval_seconds)
+                self._wake_monitor.set()
 
     def _success(self, channel):
         circuit = self._channel(channel)
@@ -221,7 +236,7 @@ class OfflineController:
             text = self._circuits["text"]
             if (not self.configured or self._stop.is_set() or self.clock() < self._probe_at
                     or any(c.active for c in self._circuits.values())
-                    or (text.state == "offline" and self.clock() < text.retry_at)):
+                    or (text.state == "offline" and text.reason != "network" and self.clock() < text.retry_at)):
                 return False
             self._probe_at = self.clock() + self.settings.probe_interval_seconds
             generations = {name: c.generation for name, c in self._circuits.items()}
@@ -232,6 +247,8 @@ class OfflineController:
         except Exception as exc:
             with self._lock:
                 if isinstance(exc, ProviderUnavailable) and str(exc) == "provider_busy":
+                    if text.reason == "network":
+                        self._probe_at = min(self._probe_at, self.clock() + 3)
                     return False
                 if (not self._stop.is_set() and self._metrics["attempts"] == attempts
                         and self._circuits["text"].generation == generations["text"]):
@@ -262,8 +279,13 @@ class OfflineController:
 
     def _monitor(self, probe):
         while not self._stop.is_set():
+            self._wake_monitor.clear()
+            if self._stop.is_set():
+                return
             self.check_service(probe)
-            self._stop.wait(min(self.retry_seconds, self.settings.probe_interval_seconds))
+            with self._lock:
+                wait = max(1.0, self._probe_at - self.clock())
+            self._wake_monitor.wait(min(wait, self.retry_seconds, self.settings.probe_interval_seconds))
 
     def take_notice(self, *, relevant=False):
         """Opt-in, coalesced notice, never a background spoken announcement."""
@@ -297,6 +319,7 @@ class OfflineController:
 
     def close(self):
         self._stop.set()
+        self._wake_monitor.set()
         with self._lock:
             for circuit in self._circuits.values():
                 circuit.cancellation.set()

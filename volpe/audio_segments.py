@@ -105,6 +105,7 @@ class SpeechSegmenter:
         self._onset = 0
         self._buffer = bytearray()
         self._voiced = 0
+        self._hesitation = False
         self._silence = 0
         self.active = False
         self._draining = False
@@ -118,7 +119,7 @@ class SpeechSegmenter:
     def speech_confirmed(self):
         return self.active and self._voiced >= self.settings.minimum_speech_ms
 
-    def feed(self, frame, voiced, now):
+    def feed(self, frame, voiced, now, *, quick_end_ms=None):
         s = self.settings
         if len(frame) != s.frame_bytes:
             raise ValueError("invalid PCM frame size")
@@ -143,6 +144,8 @@ class SpeechSegmenter:
             return True, None
         self._buffer.extend(frame)
         if voiced:
+            if self._silence >= 240:
+                self._hesitation = True
             self._voiced += s.frame_ms
             self._silence = 0
             self.last_voice_at=now
@@ -154,7 +157,12 @@ class SpeechSegmenter:
             self.reset()
             self._draining = True
             return False, None
-        if self._silence >= s.end_silence_ms:
+        # Use the shorter tail only after sustained, uninterrupted speech.
+        # Keep the full pause for short starts, hesitations and oversized input.
+        tail = s.end_silence_ms
+        if quick_end_ms is not None and self._voiced >= 1200 and not self._hesitation:
+            tail = min(tail, max(600, quick_end_ms))
+        if self._silence >= tail:
             return False, self.finish(now, "silence")
         return False, None
 

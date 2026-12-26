@@ -53,6 +53,19 @@ class TestArray(unittest.TestCase):
             audio.select_array(None)
             self.assertEqual(audio.start_listening().device,"old")
 
+    def test_shorter_tail_only_after_fluent_speech(self):
+        def finish_after(flags, quick=600):
+            segmenter = SpeechSegmenter(ListeningSettings(end_silence_ms=800))
+            for i, voiced in enumerate(flags + [False]*40):
+                _, segment = segmenter.feed(bytes(640), voiced, i*.02, quick_end_ms=quick)
+                if segment:
+                    return (i+1-len(flags))*20
+        self.assertEqual(finish_after([True]*65), 600)
+        self.assertEqual(finish_after([True]*65, None), 800)
+        self.assertEqual(finish_after([True]*65, 760), 760)
+        self.assertEqual(finish_after([True]*25), 800)
+        self.assertEqual(finish_after([True]*25+[False]*35+[True]*65), 800)
+
     def test_internal_pause_and_one_segment(self):
         segmenter = SpeechSegmenter(ListeningSettings(pre_roll_ms=400,end_silence_ms=800))
         flags = self.feed(2000,1800,30)+self.feed(0,0,36)+self.feed(2000,1800,30)+self.feed(0,0,55)
