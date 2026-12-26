@@ -95,6 +95,18 @@ class DialogueTests(unittest.TestCase):
         self.assertNotEqual(gate.decide(phrase, replace(context, person_count=2), 1), "probably_addressed")
         self.assertNotEqual(gate.decide(phrase, replace(context, interlocutor_id="x"), 1), "probably_addressed")
 
+    def test_companion_after_pause(self):
+        gate = InteractionGate()
+        ctx = ListeningContext(1, 1, True, True, False, "explicit-test-3")
+        gate.accept(ctx, 1)
+        fresh = replace(ctx, observed_at=30)
+        for phrase in ("Pourquoi le ciel est bleu ?", "Sept plus huit", "Non merci.", "Et demain ?"):
+            self.assertEqual(gate.decide(phrase, fresh, 30), "probably_addressed")
+            self.assertEqual(gate.decide(phrase, ctx, 30), "uncertain_context")
+            self.assertEqual(gate.decide(phrase, replace(fresh, other_conversation=True), 30), "uncertain_context")
+        self.assertNotEqual(gate.decide("...", fresh, 30), "probably_addressed")
+        self.assertEqual(gate.decide("Et demain ?", replace(fresh, interlocutor_id="person"), 30), "uncertain_addressee")
+
     def test_project_stage_and_masculine_preference(self):
         self.chat("Mon projet Atlas en est au montage")
         self.chat("Oui, retiens ça.")

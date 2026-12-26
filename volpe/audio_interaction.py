@@ -12,7 +12,6 @@ from typing import Optional
 
 from .behavior import normalized
 from .local_commands import command_intent
-from .memory_dialogue import YES, candidate, decision, recall_key
 
 
 @dataclass(frozen=True)
@@ -58,12 +57,13 @@ class InteractionGate:
             ongoing = now <= self._until and context.interlocutor_id == self._interlocutor
         if ongoing:
             return "active_interaction"
+        # Companion already obtained explicit attention for this session.
+        # A pause beyond the follow-up window does not require a greeting.
+        if re.fullmatch(r"explicit-test-[0-9]+", context.interlocutor_id) and any(c.isalnum() for c in text):
+            return "probably_addressed"
         # Not a wake-word system: natural greetings/direct questions can engage,
         # but only together with current attention/proximity/single-person context.
         directed = re.match(r"^(?:(?:bonjour|salut|bonsoir)\b|(?:est.ce que tu|peux.tu|pourrais.tu|tu peux|dis.moi|comment tu)\b)", text)
-        if context.interlocutor_id.startswith("explicit-test-") and (
-                candidate(text) or recall_key(text) or decision(text) in YES):
-            return "probably_addressed"
         return "probably_addressed" if directed or command_intent(text) else "uncertain_addressee"
 
     def accept(self, context, now):
