@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass
 from .ai import provider_from_config
 from .ai_types import TurnCancelled
 from .ai_personality import VOLPE_PERSONALITY
+from .memory_dialogue import MemoryDialogue
 from .audio import AudioManager
 from .audio_interaction import ListeningContext
 from .behavior import BehaviorEngine
@@ -49,6 +50,7 @@ class BrainCore:
         self.audio.performance=self.performance
         self.state = "idle"
         self._conversation = threading.Lock()
+        self.memory_dialogue = MemoryDialogue(memory, clock)
         self._interrupt_lock = threading.Lock()
         self._turn_cancel = threading.Event()
         self._expressions_enabled = False
@@ -189,6 +191,7 @@ class BrainCore:
             time.sleep(.65)  # Existing pose lasts 500 ms; settle before opening ALSA.
 
     def _release_listening_hold(self):
+        self.memory_dialogue.clear()
         self.behavior.end_interaction()  # Balance the session's own nested lease.
         if self.gaze is not None:
             self.gaze.set_interaction(self._conversation.locked())
@@ -281,6 +284,7 @@ class BrainCore:
         with self._interrupt_lock:
             active = self._conversation.locked()
             self._turn_cancel.set()
+            self.memory_dialogue.clear()
             self.behavior.suspend_for_user()
             self.audio.interrupt_output()
         return active
@@ -385,7 +389,7 @@ class BrainCore:
     def _audio_turn(self, text):
         generation = self.voice_session.snapshot()['generation']
         try:
-            self.chat(text, speak=True)
+            self.chat(text, speak=True, voice_generation=generation)
             self.voice_session.accepted_turn(generation)
             return True
         except BusyError:
@@ -465,7 +469,7 @@ class BrainCore:
             fresh = self._observed_at is not None and self.clock() - self._observed_at <= 2.5
             return {"person": {"detected": self._presence if fresh else None}}
 
-    def chat(self, text, speak=False):
+    def chat(self, text, speak=False, *, voice_generation=None):
         if self.power.active:raise PowerError("shutdown_in_progress")
         if self.sleep_mode.active:raise ServoMaintenanceError('robot_sleeping')
         if self.servos.active:raise BusyError('servo maintenance active')
@@ -487,13 +491,13 @@ class BrainCore:
         try:
             self._set_state("thinking")
             text = text.strip()
+            scope = ("voice", voice_generation) if voice_generation is not None else ("text",)
             command = self.behavior.memory_command(text)
+            memory_answer, proposal = self.memory_dialogue.handle(text, scope, command)
             answer = self.behavior.sensor_answer(text, self.context())
-            local_answer = self._local_command(text)
-            if command:
-                stored = self.memory.remember(*command)
-                answer = "D'accord, je m'en souviendrai." if stored else "Oui, je m'en souvenais déjà."
-                source = "memory"
+            local_answer = self._local_command(text) if memory_answer is None else None
+            if memory_answer is not None:
+                answer, source = memory_answer, "memory"
             elif answer:
                 source = "sensor"
             elif local_answer is not None:
@@ -502,10 +506,12 @@ class BrainCore:
                 self.performance.mark("context_start")
                 messages = [{"role": "system", "content": VOLPE_PERSONALITY}]
                 self.performance.mark("memory_start")
-                memories=self.memory.context()
+                history = self.memory.messages()
+                previous = next((m["content"] for m in reversed(history) if m["role"] == "user"), "")
+                memories = self.memory.context(text + " " + previous)
                 self.performance.mark("memory_end")
                 messages.append({"role": "system", "content": "Souvenirs: " + json.dumps(memories, ensure_ascii=False)})
-                messages.extend(self.memory.messages())
+                messages.extend(history)
                 messages.append({"role": "system", "content": "État capteur actuel (null = inconnu): " + json.dumps(self.context())})
                 messages.append({"role": "user", "content": text})
                 self.performance.mark("context_end")
@@ -554,7 +560,15 @@ class BrainCore:
                 raise TurnCancelled("turn_interrupted")
             if speech is not None and speech.first and audio_status != "spoken":
                 raise TurnCancelled("partial_voice_turn")
-            self.memory.record_turn(text, answer)
+            if source == "memory" and not command:
+                # A proposal and its confirmation must never enter history or checkpoints.
+                if proposal and audio_status in ("spoken", "not_requested"):
+                    with self._interrupt_lock:
+                        if not cancelled.is_set() and (voice_generation is None or
+                                self.voice_session.snapshot()["generation"] == voice_generation):
+                            self.memory_dialogue.offer(proposal, scope)
+            else:
+                self.memory.record_turn(text, answer)
             logging.getLogger(__name__).info("chat_completed source=%s audio=%s elapsed_ms=%d", source, audio_status, (self.clock() - started) * 1000)
             outcome="completed"
             return asdict(ChatResult(answer, source, audio_status))

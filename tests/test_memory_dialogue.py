@@ -1,0 +1,110 @@
+"""Synthetic facts, fake provider, no microphone or hardware."""
+import json
+import tempfile
+import unittest
+from dataclasses import replace
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from volpe.audio_interaction import InteractionGate, ListeningContext
+from volpe.config import load_config
+from volpe.core import BrainCore
+from volpe.memory import MemoryManager
+from volpe.memory_dialogue import candidate
+
+
+class DialogueTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "brain.db"
+        config = replace(load_config(Path(__file__).resolve().parents[1] / "config/pi-core.json"),
+                         memory_path=self.path, eyes_simulation=True, ai_provider="fake")
+        self.core = BrainCore.from_config(config)
+        self.addCleanup(self.core.close)
+        self.chat = self.core.chat
+        self.memory = self.core.memory
+        self.now = 0
+        self.core.memory_dialogue.clock = lambda: self.now
+
+    def test_offer_confirmation_local_recall_restart(self):
+        self.assertIn("retiens", self.chat("Ma couleur préférée est le bleu.")["text"])
+        self.assertFalse(self.memory.facts())
+        self.chat("Oui")
+        self.assertFalse(self.memory.facts())
+        self.chat("Oui, retiens ça !")
+        other = MemoryManager(self.path)
+        self.addCleanup(other.close)
+        self.assertIn("bleu", other.by_key("preference", "couleur").text)
+        self.assertIn("bleu", self.chat("Quelle est ma couleur préférée ?")["text"])
+        self.assertEqual(self.core.provider.cloud.calls, 0)
+        self.assertEqual(self.memory.messages(), [])
+
+    def test_decline_expiry_interruption_and_session_change(self):
+        for action in ("non", "expiry", "interrupt", "session", "new topic"):
+            self.chat("Mon projet Atlas est en phase de test.")
+            if action == "non":
+                self.chat("Non merci.")
+            elif action == "expiry":
+                self.now += 46
+            elif action == "interrupt":
+                self.core.interrupt()
+            elif action == "new topic":
+                self.chat("Bonjour")
+            self.chat("Oui, retiens ça", voice_generation=3 if action == "session" else None)
+            self.assertFalse(self.memory.facts())
+            self.assertNotIn("Atlas", json.dumps(self.memory.messages()))
+
+    def test_confirmed_correction_only(self):
+        self.chat("Mon projet Atlas est en test")
+        self.chat("Oui, retiens ça.")
+        first = self.memory.by_key("project", "atlas")
+        self.chat("Mon projet Atlas est terminé")
+        self.chat("Non")
+        self.assertEqual(first, self.memory.by_key("project", "atlas"))
+        self.chat("Mon projet Atlas est terminé")
+        self.chat("Oui, retiens ça")
+        self.assertEqual(self.memory.by_key("project", "atlas").id, first.id)
+        self.assertIn("terminé", self.chat("Où en est mon projet Atlas ?")["text"])
+        self.assertEqual(len(self.memory.facts()), 1)
+
+    def test_voice_failure_never_arms_confirmation(self):
+        with patch.object(self.core.audio, "speak", return_value="error"):
+            self.chat("Je préfère les oranges", speak=True)
+        self.chat("Oui, retiens ça")
+        self.assertFalse(self.memory.facts())
+
+    def test_topic_and_followup_preserve_relevant_older_project(self):
+        self.memory.set_project("atlas", "Moteur monté")
+        for i in range(26):
+            self.memory.set_project("autre" + str(i), "Mon projet Autre état " + str(i))
+        self.core.provider.reply = Mock(return_value="Bien reçu")
+        for question in ("Parlons du projet Atlas", "Et ensuite ?"):
+            self.chat(question)
+            prompt = self.core.provider.reply.call_args.args[0]
+            self.assertIn("Moteur monté", prompt[1]["content"])
+            self.assertNotIn("Autre état", prompt[1]["content"])
+            self.assertIn("complice", prompt[0]["content"])
+        self.assertEqual(self.memory.context("Météo demain"), [])
+
+    def test_explicit_session_still_requires_attention(self):
+        gate = InteractionGate()
+        context = ListeningContext(1, 1, True, True, False, "explicit-test-3")
+        phrase = "Ma couleur préférée est le bleu"
+        self.assertEqual(gate.decide(phrase, context, 1), "probably_addressed")
+        self.assertNotEqual(gate.decide(phrase, replace(context, person_count=2), 1), "probably_addressed")
+        self.assertNotEqual(gate.decide(phrase, replace(context, interlocutor_id="x"), 1), "probably_addressed")
+
+    def test_project_stage_and_masculine_preference(self):
+        self.chat("Mon projet Atlas en est au montage")
+        self.chat("Oui, retiens ça.")
+        self.assertIn("montage", self.chat("Où en est mon projet Atlas ?")["text"])
+        self.chat("Mon jeu préféré est Portal")
+        self.chat("Oui, retiens ça.")
+        self.assertIn("Portal", self.chat("Quel est mon jeu préféré ?")["text"])
+
+    def test_ordinary_questions_are_not_proposals(self):
+        for value in ("Je préfère que tu parles doucement", "Je préfère ne pas enregistrer",
+                      "Mon projet Atlas est prêt ?", "Mon projet secret est terminé",
+                      "Je préfère un mot de passe différent", "J’adore ça, et toi ?"):
+            self.assertIsNone(candidate(value), value)

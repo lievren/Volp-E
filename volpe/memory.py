@@ -1,6 +1,8 @@
 """Bounded SQLite curated memory; dialogue is in RAM except an explicit bounded shutdown checkpoint."""
 import json
 import math
+import re
+import unicodedata
 import sqlite3
 import threading
 import time
@@ -9,6 +11,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 from .memory_settings import KINDS, MemorySettings
+
+
+_COMMON = set("avec cette dans des elle est les mon mes notre par pas pour que quel quelle quels quelles qui sans sur une vous ton tes nous aux comment pourquoi fait moi peux parler sais bien comme aussi projet projets prefere preferee adore aime beaucoup travaille cours".split())
+
+
+def _terms(text):
+    plain = unicodedata.normalize("NFKD", text.casefold()).encode("ascii", "ignore").decode()
+    return set(re.findall(r"[a-z0-9]{3,}", plain)) - _COMMON
 
 
 @dataclass(frozen=True)
@@ -168,6 +178,14 @@ class MemoryManager:
         """Explicit curated summary, never called automatically by chat()."""
         return self.add(summary, kind='conversation', key=key, ttl_days=ttl_days)
 
+    def by_key(self, kind, key):
+        """Look up a user choice without exposing the other subjects."""
+        with self._lock, self._db:
+            self._purge()
+            row = self._db.execute("SELECT id FROM facts WHERE subject='user' AND kind=? AND key=?",
+                                   (kind, key)).fetchone()
+            return self._get(row[0]) if row else None
+
     def get(self, entry_id):
         self._id(entry_id)
         with self._lock, self._db:
@@ -235,9 +253,22 @@ class MemoryManager:
             return [{'text': text, 'subject': subject} for text, subject in
                     self._db.execute('SELECT text,subject FROM facts ORDER BY id LIMIT ?', (self.max_items,))]
 
-    def context(self):
+    def context(self, query=None):
+        entries = self.list(limit=self.settings.context_items if query is None else 100)
+        if query is not None:
+            terms = _terms(query)
+            # Prefer matching keys, then matching words. Preserve recency on ties.
+            def score(entry):
+                return 3 * len(terms & _terms(entry.key or "")) + len(terms & _terms(entry.text))
+            ranked = [(score(entry), entry) for entry in entries]
+            ranked.sort(key=lambda pair: pair[0], reverse=True)
+            entries = [entry for weight, entry in ranked
+                       if weight or entry.kind not in ("project", "preference")]
+
         result = [];size=2  # Exact json.dumps list brackets, with its default separators.
-        for entry in self.list(limit=self.settings.context_items):
+        for entry in entries:
+            if len(result) >= self.settings.context_items:
+                break
             item = {'text': entry.text, 'kind': entry.kind, 'subject': entry.subject, 'key': entry.key}
             amount=len(json.dumps(item,ensure_ascii=False))+(2 if result else 0)
             if size+amount > self.settings.context_characters:
