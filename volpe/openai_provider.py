@@ -44,7 +44,9 @@ class OpenAIProvider:
 
     def __init__(self, settings, budget, transport=None, ws_connect=websocket_connection):
         self.settings, self.budget = settings, budget
-        self.transport = transport or HttpxTransport()
+        self.transport = transport if transport is not None else HttpxTransport()
+        self._owns_transport = transport is None
+        self._run = self.transport.run_sync if self._owns_transport else run_sync
         self.ws_connect = ws_connect
         self._slots = threading.BoundedSemaphore(2)
 
@@ -123,7 +125,7 @@ class OpenAIProvider:
             if data.get("id") != self.settings.text_model or data.get("object") != "model":
                 raise ProviderProtocolError("invalid_model_probe")
             return True
-        return run_sync(lambda: self._operation(work, cancelled, timeout))
+        return self._run(lambda: self._operation(work, cancelled, timeout))
 
     def _messages(self, messages):
         if not isinstance(messages, list) or not messages or len(messages) > 50:
@@ -191,10 +193,10 @@ class OpenAIProvider:
         return await self._operation(work, cancelled, self.settings.request_timeout)
 
     def reply(self, messages, cancelled=None):
-        return run_sync(lambda: self.respond(messages, cancelled))
+        return self._run(lambda: self.respond(messages, cancelled))
 
     def reply_progressive(self, messages, speech, cancelled=None):
-        return run_sync(lambda: self.respond(messages, cancelled, speech=speech))
+        return self._run(lambda: self.respond(messages, cancelled, speech=speech))
 
     async def transcribe(self, segment, cancelled=None):
         if not self.settings.stt_enabled:
@@ -216,7 +218,7 @@ class OpenAIProvider:
         return await self._operation(work, cancelled, self.settings.request_timeout)
 
     def transcribe_segment(self, segment, cancelled):
-        return run_sync(lambda: self.transcribe(segment, cancelled))
+        return self._run(lambda: self.transcribe(segment, cancelled))
 
     async def synthesize(self, text, cancelled=None):
         if not self.settings.tts_enabled:
@@ -286,7 +288,9 @@ class OpenAIProvider:
         return await self._operation(work, cancelled, self.settings.audio_timeout)
 
     def synthesize_sync(self, text, cancelled=None):
-        return run_sync(lambda: self.synthesize(text, cancelled))
+        return self._run(lambda: self.synthesize(text, cancelled))
 
     def close(self):
+        if self._owns_transport:
+            self.transport.close()
         self.budget.close()

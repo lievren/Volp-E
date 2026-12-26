@@ -1,4 +1,5 @@
 """One structured Responses stream, one early spoken sentence, one optional tail."""
+import asyncio
 import contextvars
 import json
 import re
@@ -21,12 +22,13 @@ VOICE_SCHEMA = {
 }
 
 
-async def read_events(response):
+async def read_events(response, *, trailer_errors=(OSError,)):
     """Bound decoded bytes even for truncated or newline-free SSE input."""
     pending = bytearray()
     total = 0
     fields = []
-    async for chunk in response.aiter_bytes():
+    chunks = response.aiter_bytes()
+    async for chunk in chunks:
         total += len(chunk)
         if total > 512 * 1024:
             raise ProviderProtocolError("stream_too_large")
@@ -46,6 +48,22 @@ async def read_events(response):
             event = json.loads(data)
             if not isinstance(event, dict):
                 raise ProviderProtocolError("invalid_stream_event")
+            if event.get("type") in ("response.completed", "response.incomplete"):
+                # Let HTTPX reach EOF and recycle the socket. A slow or broken
+                # trailer must not delay or invalidate an already complete reply.
+                async def finish_body():
+                    remaining = 512 * 1024 - total
+                    async for tail in chunks:
+                        remaining -= len(tail)
+                        if remaining < 0:
+                            break
+
+                try:
+                    await asyncio.wait_for(finish_body(), .1)
+                except (asyncio.TimeoutError, *trailer_errors):
+                    pass
+                yield event
+                return
             yield event
     raise ProviderProtocolError("incomplete_model_response")
 

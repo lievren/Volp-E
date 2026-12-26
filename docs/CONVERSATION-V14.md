@@ -43,3 +43,11 @@ Les deux niveaux ALSA sont lus ensemble avant la lecture et restaurés séparém
 Après une erreur réseau, la vérification des métadonnées du modèle est programmée après 3, 5 puis 8 secondes, puis toutes les 10 secondes pendant dix essais. Les intervalles augmentent ensuite à 15, 30 puis 60 secondes au maximum. La durée réseau des sondes et les appels déjà actifs peuvent allonger ces délais. Aucune phrase n’est renvoyée. Une sonde réussie n’efface ni les plafonds ni les refus d’accès.
 
 Pour mesurer la reprise, distinguer le retour de la route, la sonde réussie et la première transcription validée. Pour la latence, comparer à charge égale les échanges aboutis, hors interruptions et erreurs, en séparant les lectures suivant une coupure.
+
+## Réutilisation HTTPS
+
+Le fournisseur de production exécute les appels synchrones sur une boucle asynchrone dédiée. Le client HTTPX accepte au plus deux connexions simultanées et une connexion inactive réutilisable pendant 25 secondes. Les délais restent propres à chaque requête. Les en-têtes d’autorisation sont fournis par requête et les cookies ne sont pas retransmis. Chaque appel direct sur une boucle externe garde son propre client.
+
+Une fois le message final reçu, le lecteur SSE laisse au plus 100 ms pour terminer le corps HTTP dans la limite du flux. Un flux interrompu avant la réponse finale reste une erreur. Un POST ambigu n’est pas rejoué après rupture. Les réservations du budget et la lecture progressive restent inchangées.
+
+Les lignes cloud_https indiquent la phase stt ou response et si une connexion TCP a été ouverte ou réutilisée. Elles ne contiennent ni audio, ni texte, ni en-tête. Suivre le délai fin de parole → lancement de la voix sur au moins 30 réponses terminées en séparant première connexion, réutilisation et reprise après panne. Le seuil visé est une médiane inférieure à 2,2 s. Le lancement du lecteur ne mesure pas le premier son acoustique.
