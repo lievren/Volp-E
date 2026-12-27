@@ -28,6 +28,20 @@ def load_vision():
     return module
 
 
+class CameraMountTests(unittest.TestCase):
+    def test_v4l2_mount_before_inference(self):
+        cv = Mock()
+        cv.resize.side_effect = lambda frame, *a, **kw: frame
+        cv.rotate.side_effect = lambda frame, mode: frame[::-1]
+        with patch.dict(sys.modules, {"cv2": cv}), patch.dict(os.environ):
+            os.environ.pop("VOLPE_CAMERA_ROTATE_180", None)
+            self.assertEqual(load_vision().normalize_frame("ABCD"), "ABCD")
+            cv.rotate.assert_not_called()
+            os.environ["VOLPE_CAMERA_ROTATE_180"] = "1"
+            self.assertEqual(load_vision().normalize_frame("ABCD"), "DCBA")
+            cv.rotate.assert_called_once_with("ABCD", cv.ROTATE_180)
+
+
 class VisionMetadataTests(unittest.TestCase):
     def test_coral_single_invoke_exposes_all_people_and_preserves_legacy_result(self):
         vision = load_vision()

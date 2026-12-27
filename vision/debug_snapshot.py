@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import os
 import sys
 from pathlib import Path
 
@@ -13,7 +14,8 @@ MODEL = ROOT / "models" / "mobilenet_ssd_v2_coco_quant_postprocess_edgetpu.tflit
 OUT = Path("/tmp/volpe-vision-debug.jpg")
 FRAME_SIZE = (320, 240)
 MIN_SCORE = 0.20
-ROTATE_180 = True
+# New chassis mounts the camera upright. Legacy mount: VOLPE_CAMERA_ROTATE_180=1.
+ROTATE_180 = os.environ.get("VOLPE_CAMERA_ROTATE_180", "0") == "1"
 
 
 def main():

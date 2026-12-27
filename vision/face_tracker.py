@@ -20,7 +20,8 @@ DETECT_EVERY_SECONDS = 0.16
 MIN_SCORE = 0.30
 MAX_DETECTIONS = 16
 PERSON_CLASS_ID = 0
-ROTATE_180 = True
+# New chassis mounts the camera upright. Legacy mount: VOLPE_CAMERA_ROTATE_180=1.
+ROTATE_180 = os.environ.get("VOLPE_CAMERA_ROTATE_180", "0") == "1"
 LATEST_FRAME = Path("/tmp/volpe-latest-frame.jpg")
 LATEST_FRAME_EVERY_SECONDS = 0.5
 

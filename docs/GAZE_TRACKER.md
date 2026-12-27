@@ -46,11 +46,11 @@ n'est pas interchangeable. Le temps est pris avant la capture, pas après l'envo
 Les frames trop anciennes, futures, répétées ou hors ordre sont refusées.
 Chaque redémarrage caméra change stream_id et invalide les sélections temporaires.
 
-Les coordonnées et bbox sont normalisées 0..1 dans l'image **déjà tournée** par
-le pipeline existant (rotation 180° conservée). L'ancien x signé était négaté :
-il n'est pas réutilisé par déduction. `invert_x` inverse seulement la conversion
-horizontale et devra être validé face à la vraie mécanique avant activation réelle.
-La coordonnée y reste disponible, mais aucune intention verticale n'est produite.
+Sur le nouveau châssis, la caméra V4L2 est droite. Le Coral reçoit directement
+l'image redimensionnée. L'ancien montage se rétablit avec
+`VOLPE_CAMERA_ROTATE_180=1` dans l'environnement du service vision.
+Les positions et boîtes restent normalisées dans cette image. Les inversions
+moteur des deux axes et la rotation HDMI de la bouche sont indépendantes.
 
 Le Coral n'attribue pas d'identifiants de suivi dans ce pipeline : `track_id=null`
 est normal. Une association géométrique conserve la cible ; les croisements
