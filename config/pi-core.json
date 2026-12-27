@@ -132,6 +132,7 @@
     "simulation": true,
     "hardware_authorized": false,
     "invert_x": false,
+    "vertical_anchor_fraction": 0.35,
     "min_confidence": 0.6,
     "confirmation_frames": 3,
     "confirmation_seconds": 0.25,

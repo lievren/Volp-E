@@ -1,4 +1,4 @@
-# Volp-E · Companion v1.3.0
+# Volp-E · Companion v1.4.0 en développement
 
 **Volp-E est un robot compagnon qui suit une personne du regard, écoute et répond en français.** Ses six servomoteurs animent les yeux et les paupières. Sa bouche lumineuse accompagne les syllabes et se referme pendant les silences.
 
@@ -25,6 +25,13 @@ Sur un robot déjà configuré, connecte le téléphone ou le PC au même résea
 **Pour mettre Volp-E en veille**, ouvre Conversation et choisis **Mode veille**. Il interrompt la conversation, coupe le micro, ferme les paupières et suspend le suivi. Le Pi reste accessible. Choisis **Réveiller Volp-E** pour reprendre les animations. [Détails de la veille](docs/SLEEP_MODE.md)
 
 Le maintien au neutre laisse les servos alimentés. Avant un démontage, coupe leur alimentation et vérifie l’arrêt des mécanismes. Préserve les calibrations propres à ton montage.
+
+## Nouveautés de la branche v1.4.0
+
+- [Conversation](docs/CONVERSATION-V14.md) — Companion précise où un échange s’est interrompu. Le Brain réutilise les connexions HTTPS et vérifie plus tôt le retour du réseau. Une question interrompue reste annulée.
+- [Personnalité et mémoire](docs/PERSONNALITE-MEMOIRE.md) — Volp-E rebondit sur les remarques et propose de retenir certaines préférences ou étapes de projet. Il attend une confirmation explicite. Les notes sont partagées sur le robot.
+- [Mode Continu](docs/COMPANION_V12.md) — Plusieurs personnes peuvent participer. Préviens les participants que les voix captées peuvent être envoyées au service de transcription.
+- [Nouveau châssis](docs/GAZE_TRACKER.md) — La caméra V4L2 fournit directement une image droite au Coral. La visée verticale validée se situe à **35 % de la hauteur de la silhouette**, depuis le haut. Le profil fourni reste en simulation.
 
 ## Ce qui change avec la v1.3.0
 

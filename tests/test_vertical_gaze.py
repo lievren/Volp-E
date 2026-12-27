@@ -36,6 +36,8 @@ class VerticalTests(unittest.TestCase):
         self.assertEqual(tracker.position_y,.5);self.assertIsNone(tracker.target)
 
     def test_camera_inversion_and_optional_person_bbox_anchor(self):
+        profile = load_config(Path(__file__).resolve().parents[1]/'config/pi-core.json').gaze
+        self.assertEqual(profile.vertical_anchor_fraction, .35)
         def result(settings):
             now=[0.];t=GazeTracker(settings,clock=lambda:now[0])
             for i in range(100):
@@ -44,6 +46,9 @@ class VerticalTests(unittest.TestCase):
         self.assertGreater(result(self.settings()),.5)
         self.assertLess(result(self.settings(invert_y=False)),.5)
         self.assertGreater(result(self.settings(vertical_anchor_fraction=.2)),result(self.settings()))
+        # The synthetic box spans y=.1 to .5. Aim at .24, then invert y.
+        self.assertAlmostEqual(result(self.settings(vertical_anchor_fraction=profile.vertical_anchor_fraction)),
+                               .76, delta=.02)
 
     def test_atomic_protocol_and_legacy_refusal_before_any_serial_open(self):
         old=EyesController(simulate=True,firmware_version='0.8');self.addCleanup(old.close)

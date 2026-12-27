@@ -52,6 +52,14 @@ l'image redimensionnée. L'ancien montage se rétablit avec
 Les positions et boîtes restent normalisées dans cette image. Les inversions
 moteur des deux axes et la rotation HDMI de la bouche sont indépendantes.
 
+Sur le nouveau châssis, les essais à 20 %, 30 % puis 35 % ont permis de valider
+`gaze.vertical_anchor_fraction = 0.35`. Pour une personne, le point visé vaut
+`haut + 0.35 × (bas − haut)` avant inversion verticale et lissage. Augmenter
+cette fraction abaisse le regard. Ce point estime la hauteur des yeux à partir
+de la silhouette. Le réglage ne change ni la position neutre ni les butées.
+Pour un profil existant, mettre à jour uniquement cette clé dans la section
+`gaze`. Le fichier d’exemple conserve ses protections de simulation.
+
 Le Coral n'attribue pas d'identifiants de suivi dans ce pipeline : `track_id=null`
 est normal. Une association géométrique conserve la cible ; les croisements
 ambigus conduisent à un maintien bref puis au recentrage. Cela ne reconnaît pas
