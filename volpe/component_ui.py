@@ -11,6 +11,7 @@ function component(title,badge,rows,tone=''){
  const dl=document.createElement('dl');for(const [label,value] of rows){const row=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=known(value);row.append(dt,dd);dl.append(row)}section.append(dl);return section;
 }
 function renderComponents(s){
+ dashboardMetrics(s);
  const sys=s.system,a=s.audio,g=s.gaze,v=s.vision,ai=s.ai,u=ai.usage,l=ai.limits,m=s.mouth,r=m.renderer,b=s.behavior,mem=s.memory;
  const recent=typeof v.frame_age_seconds==='number'&&v.frame_age_seconds<2.5;
  const cards=[];
@@ -57,8 +58,8 @@ async function refreshComponents(force=false){
  catch(e){$('status-time').textContent='État non actualisé : les dernières mesures peuvent être anciennes.';$('status-error').textContent=e.message}
  finally{statusBusy=false}
 }
-function selectTab(name){if(selectedTab==='calibration'&&name!=='calibration')leaveCalibration();selectedTab=name;statusVisible=name==='status';for(const key of ['conversation','status','servos','control','calibration']){const selected=key===name;$(key+'-panel').hidden=!selected;$('tab-'+key).setAttribute('aria-selected',String(selected));$('tab-'+key).tabIndex=selected?0:-1}if(statusVisible)refreshComponents(true);if(name==='control')refreshControl(true)}
-const tabNames=['conversation','status','servos','control','calibration'];
+function selectTab(name){if(selectedTab==='calibration'&&name!=='calibration')leaveCalibration();selectedTab=name;statusVisible=name==='status'||name==='home';for(const key of tabNames){const selected=key===name;$(key+'-panel').hidden=!selected;$('tab-'+key).setAttribute('aria-selected',String(selected));$('tab-'+key).tabIndex=selected?0:-1}openPanel(name);if(statusVisible)refreshComponents(true);if(name==='control')refreshControl(true)}
+const tabNames=Array.from(document.querySelectorAll('.tabs [role=tab]'),el=>el.id.slice(4));
 for(const key of tabNames){$('tab-'+key).onclick=()=>selectTab(key);$('tab-'+key).onkeydown=e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const index=tabNames.indexOf(selectedTab),next=e.key==='Home'?0:e.key==='End'?tabNames.length-1:(index+(e.key==='ArrowRight'?1:tabNames.length-1))%tabNames.length;selectTab(tabNames[next]);$('tab-'+tabNames[next]).focus()}}}
 $('status-refresh').onclick=()=>refreshComponents(true);
 '''

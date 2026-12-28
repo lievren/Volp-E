@@ -55,6 +55,7 @@ class MobileGatewayTests(unittest.TestCase):
         for path,data,headers,status in (
                 ('/conversation/state',None,{},401),
                 ('/components/state',None,{},401),
+                ('/companion/preferences',{'action':'list','offset':0},{},401),
                 ('/system/state',None,{},401),
                 ('/system/control',{'target':'shutdown'},{},401),
                 ('/performance/state',None,{},401),
@@ -65,6 +66,39 @@ class MobileGatewayTests(unittest.TestCase):
                 ('/',None,{'Host':'evil.invalid'},403)):
             with self.assertRaises(HTTPError) as caught:self.request(path,data,headers)
             self.assertEqual(caught.exception.code,status);caught.exception.close()
+
+    def test_preferences_via_paired_gateway(self):
+        from dataclasses import replace
+        from volpe.api import CoreServer
+        from volpe.config import load_config
+        from volpe.core import BrainCore
+        cfg = load_config(Path(__file__).resolve().parents[1]/'config/pi-core.json')
+        storage = tempfile.TemporaryDirectory()
+        self.addCleanup(storage.cleanup)
+        core = BrainCore.from_config(replace(cfg, memory_path=Path(storage.name)/'test.db'))
+        self.addCleanup(core.close)
+        brain = CoreServer(('127.0.0.1',0),core)
+        self.addCleanup(brain.server_close)
+        threading.Thread(target=brain.serve_forever,daemon=True).start()
+        self.addCleanup(brain.shutdown)
+        self.server.upstream = 'http://127.0.0.1:'+str(brain.server_port)
+        with self.request('/auth/pair',{'code':self.auth.pairing_code()['code']}) as response:
+            headers = {'Cookie':response.headers['Set-Cookie'].split(';')[0]}
+        with self.request('/auth/state',headers=headers) as response:
+            headers['X-Volpe-CSRF'] = json.load(response)['csrf']
+        def submit(data):
+            with self.request('/companion/preferences',data,headers) as response:
+                return json.load(response)
+        self.assertEqual(submit({'action':'save','values':{'volume':48}})['values']['volume'],48)
+        self.assertEqual(core.audio.companion_volume,48)
+        core.memory.add('Projet Atlas')
+        entry=submit({'action':'list','offset':0})['notes'][0]
+        submit({'action':'edit','id':entry['id'],'version':entry['version'],'text':'été '*350})
+        self.assertEqual(core.memory.get(entry['id']).text,('été '*350).strip())
+        with self.assertRaises(HTTPError) as caught:
+            submit({'action':'save','values':{'vertical_max_us':2000}})
+        self.assertEqual(caught.exception.code,400)
+        caught.exception.close()
 
     def test_pair_cookie_csrf_and_restricted_proxy(self):
         code = self.auth.pairing_code()['code']
@@ -77,6 +111,7 @@ class MobileGatewayTests(unittest.TestCase):
             self.assertTrue(auth['authenticated'])
         for path,data,headers,status in (
                 ('/conversation/stop',{}, {'Cookie':token_cookie},403),
+                ('/companion/preferences',{'action':'list','offset':0},{'Cookie':token_cookie},403),
                 ('/system/control',{'target':'shutdown','confirmed':True},{'Cookie':token_cookie},403),
                 ('/power/prepare',{'request_id':'a'*32,'simulate':False},{'Cookie':token_cookie,'X-Volpe-CSRF':auth['csrf']},404),
                 ('/sleep/control',{'action':'sleep'}, {'Cookie':token_cookie},403),

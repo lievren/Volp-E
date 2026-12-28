@@ -123,6 +123,8 @@ class BrainCore:
             core.audio.set_level_observer(core.mouth.set_level)
             core.mouth.feedback_observer=core.performance.mouth_feedback
         core.gaze = GazeRuntime(core.eyes, config.gaze)
+        from .companion import Companion
+        core.companion = Companion(core)
         core.gaze.speech_active = core.audio.array_speech_active
         if core.servos.active or core.sleep_mode.active or core.power.active:core.gaze.control(enabled=False,mode='MANUAL')
         core.eyes.set_intent_observer(core._eyes_intent)
@@ -496,7 +498,7 @@ class BrainCore:
                 answer, source = local_answer, "local_command"
             else:
                 self.performance.mark("context_start")
-                messages = [{"role": "system", "content": VOLPE_PERSONALITY}]
+                messages = [{"role": "system", "content": VOLPE_PERSONALITY + (self.companion.prompt() if hasattr(self, "companion") else "")}]
                 self.performance.mark("memory_start")
                 history = self.memory.messages()
                 previous = next((m["content"] for m in reversed(history) if m["role"] == "user"), "")

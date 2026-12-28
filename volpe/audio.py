@@ -32,6 +32,19 @@ class SpeechRecognizer(Protocol):
         ...
 
 
+def attenuate_pcm(content, volume):
+    """Attenuate signed mono PCM before lip synchronisation. Never boost."""
+    if type(volume) is not int or not 0 <= volume <= 100:
+        raise ValueError('invalid volume')
+    gain = volume / 100
+    try:
+        import audioop
+    except ImportError:
+        from array import array
+        return array('h', (int(sample * gain) for sample in array('h', content))).tobytes()
+    return audioop.mul(content, 2, gain)
+
+
 class AudioManager:
     def __init__(self, enabled=False, timeout=12, runner=subprocess.run, recognizer=None,
                  *, settings=None, microphone_device="default", silent=False,
@@ -42,6 +55,7 @@ class AudioManager:
         self.local_voice_profile = local_voice_profile
         if type(local_tts_amplitude) is not int or not 1 <= local_tts_amplitude <= 100:
             raise ValueError('local_tts_amplitude must be in 1..100')
+        self.companion_volume = 100
         self.local_tts_amplitude = local_tts_amplitude
         if type(local_tts_rate) is not int or not 100 <= local_tts_rate <= 250:
             raise ValueError('local_tts_rate must be in 100..250')
@@ -272,7 +286,7 @@ class AudioManager:
     def _speak_process(self, text):
         """Supervise real TTS so silent mode also interrupts current playback."""
         args, text = local_voice(text, self.local_voice_profile, self.local_tts_amplitude, self.local_tts_rate)
-        if self.output_device != "default" or self.local_voice_profile == "obsidienne_v4":
+        if self.companion_volume != 100 or self.output_device != "default" or self.local_voice_profile == "obsidienne_v4":
             # A short temporary PCM clip gives ALSA an explicit output device
             # and supplies real levels to Mouth. Never persist conversation audio.
             with tempfile.TemporaryDirectory(prefix='volpe-tts-') as folder:
@@ -312,6 +326,8 @@ class AudioManager:
             from .array_output import OUTPUT, limit_pcm, playback_levels
             if self.output_device == OUTPUT:
                 content = limit_pcm(content)
+            if self.companion_volume != 100:
+                content = attenuate_pcm(content, self.companion_volume)
         if sample_rate is not None and self._level_observer is not None:
             from .mouth_audio import pcm_levels
             levels = pcm_levels(content, sample_rate, max_seconds=self.local_tts_max_seconds)

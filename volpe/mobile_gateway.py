@@ -18,7 +18,7 @@ from .mobile_auth import MobileAuth
 from .system_control import SystemControl, SystemControlError
 
 POSTS = {'/audio/session', '/conversation/stop', '/conversation/attention',
-         '/conversation/interrupt', '/interactions/stop', '/gaze/control', '/companion/gaze', '/servos/control','/calibration/control','/sleep/control'}
+         '/conversation/interrupt', '/interactions/stop', '/gaze/control', '/companion/gaze', '/servos/control','/calibration/control','/sleep/control', '/companion/preferences'}
 
 
 class MobileServer(CoreServer):
@@ -133,7 +133,7 @@ class MobileHandler(CoreHandler):
             return self.send_json({'ok': False}, 403)
         try:
             length = int(self.headers.get('Content-Length', '0'))
-            if self.headers.get('Transfer-Encoding') or not 0 < length <= 1024:
+            if self.headers.get('Transfer-Encoding') or not 0 < length <= (12288 if self.path == '/companion/preferences' else 1024):
                 raise ValueError('invalid body')
             body = self.rfile.read(length)
             if len(body) != length:
@@ -179,7 +179,7 @@ class MobileHandler(CoreHandler):
                     or set(payload)!=( {'action','mechanisms_clear'} if payload.get('action')=='neutral' else {'action'})
                     or (payload.get('action')=='neutral' and payload.get('mechanisms_clear') is not True)):
                 return self.send_json({'ok':False,'error':'invalid maintenance action'},400)
-        # Mobile clients cannot change output backend, target, amplitude or firmware.
+        # Raw gaze commands remain restricted to the existing enable switch.
         if self.path == '/gaze/control' and (set(payload) != {'enabled'} or type(payload['enabled']) is not bool):
             return self.send_json({'ok': False}, 400)
         self._proxy(body)

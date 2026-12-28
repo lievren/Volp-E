@@ -181,7 +181,7 @@ class CoreHandler(BaseHTTPRequestHandler):
             self.send_json({'ok': False, 'error': 'foreign origin refused'}, 403)
             return
         if self.path not in {"/chat", "/chat/interrupt", "/audio/microphone", "/audio/silent",
-                             "/behavior/initiatives", "/behavior/night", '/api/vision', '/gaze/control', '/eyes/stop', '/eyes/connect', '/audio/session', '/conversation/stop', '/conversation/attention', '/conversation/interrupt', '/interactions/stop', '/mobile/pairing', '/mobile/recovery', '/companion/gaze', '/servos/control','/calibration/control','/sleep/control','/power/prepare'}:
+                             "/behavior/initiatives", "/behavior/night", '/api/vision', '/gaze/control', '/eyes/stop', '/eyes/connect', '/audio/session', '/conversation/stop', '/conversation/attention', '/conversation/interrupt', '/interactions/stop', '/mobile/pairing', '/mobile/recovery', '/companion/gaze', '/servos/control','/calibration/control','/sleep/control','/power/prepare','/companion/preferences'}:
             self.send_json({"ok": False, "error": "unknown route"}, 404)
             return
         try:
@@ -200,6 +200,15 @@ class CoreHandler(BaseHTTPRequestHandler):
                 self.send_json(self.server.core.power.prepare(payload['request_id'],payload['simulate']));return
             if self.server.core.power.active and self.path not in {'/interactions/stop','/eyes/stop','/conversation/stop'}:
                 raise PowerError('shutdown_in_progress')
+            if self.path == '/companion/preferences':
+                if (self.client_address[0] not in {'127.0.0.1', '::1'} or
+                        urlsplit('//' + self.headers.get('Host', '')).hostname not in {'localhost', '127.0.0.1', '::1'}):
+                    self.send_json({'ok': False}, 403)
+                    return
+                if self.headers.get('Content-Type','').split(';')[0] != 'application/json':
+                    raise ValueError('json required')
+                self.send_json({'ok': True, **self.server.core.companion.handle(payload)})
+                return
             if self.path=='/sleep/control':
                 if not isinstance(payload,dict) or set(payload)!={'action'} or type(payload.get('action')) is not str:raise ValueError('invalid sleep payload')
                 self.send_json({'ok':True,**self.server.core.sleep_mode.control(payload['action'])});return

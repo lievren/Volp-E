@@ -1,14 +1,18 @@
-# Volp-E · Companion v1.4.0 en développement
+# Volp-E · Companion v1.5.0 en développement
 
 **Volp-E est un robot compagnon qui suit une personne du regard, écoute et répond en français.** Ses six servomoteurs animent les yeux et les paupières. Sa bouche lumineuse accompagne les syllabes et se referme pendant les silences.
 
-[Version stable v1.3.0](https://github.com/lievren/Volp-E/releases/tag/v1.3.0) · [Utiliser l’application](#utiliser-volp-e) · [Documentation](docs/) · [Journal de bord](docs/JOURNAL.md)
+[Version stable v1.4.0](https://github.com/lievren/Volp-E/releases/tag/v1.4.0) · [Utiliser l’application](#utiliser-volp-e) · [Documentation](docs/) · [Journal de bord](docs/JOURNAL.md)
 
 <p align="center">
   <img src="assets/images/progress/2026-12-06-volpe-mechanical-eyes.jpg" alt="Prototype de Volp-E avec ses deux yeux mécaniques, sa caméra et son sourire bleu sur écran HDMI" width="380">
 </p>
 
 Le **Raspberry Pi 3A+ de 512 Mo** exécute le Brain, pilote les expressions et héberge l’application Companion. Le PC peut rester éteint. La conversation complète utilise Internet pour la transcription et la génération des réponses. La voix, la bouche et le suivi visuel fonctionnent sur le robot.
+
+## Companion 1.5
+
+Le [guide de la nouvelle interface](docs/COMPANION_V15.md) présente les sept rubriques. Sur mobile, ouvre **Plus** pour accéder à Personnalité, Expressions et Maintenance. La mémoire partagée est consultable depuis les appareils associés. Les réglages du regard restent indépendants de la calibration mécanique.
 
 ## Utiliser Volp-E
 
@@ -26,7 +30,7 @@ Sur un robot déjà configuré, connecte le téléphone ou le PC au même résea
 
 Le maintien au neutre laisse les servos alimentés. Avant un démontage, coupe leur alimentation et vérifie l’arrêt des mécanismes. Préserve les calibrations propres à ton montage.
 
-## Nouveautés de la branche v1.4.0
+## Nouveautés de la v1.4.0
 
 - [Conversation](docs/CONVERSATION-V14.md) — Companion précise où un échange s’est interrompu. Le Brain réutilise les connexions HTTPS et vérifie plus tôt le retour du réseau. Une question interrompue reste annulée.
 - [Personnalité et mémoire](docs/PERSONNALITE-MEMOIRE.md) — Volp-E rebondit sur les remarques et propose de retenir certaines préférences ou étapes de projet. Il attend une confirmation explicite. Les notes sont partagées sur le robot.
