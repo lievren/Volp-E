@@ -391,8 +391,7 @@ class BrainCore:
     def _audio_turn(self, text):
         generation = self.voice_session.snapshot()['generation']
         try:
-            result = self.chat(text, speak=True, voice_generation=generation)
-            self.companion.probe_turn(text, result["source"])
+            self.chat(text, speak=True, voice_generation=generation)
             self.voice_session.accepted_turn(generation)
             return True
         except BusyError:
@@ -570,6 +569,11 @@ class BrainCore:
                 self.memory.record_turn(text, answer)
             logging.getLogger(__name__).info("chat_completed source=%s audio=%s elapsed_ms=%d", source, audio_status, (self.clock() - started) * 1000)
             outcome="completed"
+            if voice_generation is not None and hasattr(self, "companion"):
+                detail = self.memory_dialogue.diagnostic
+                if proposal and audio_status != "spoken":
+                    detail = "proposition non lue"
+                self.companion.probe_turn(text, source, detail)
             return asdict(ChatResult(answer, source, audio_status))
         except TurnCancelled:
             outcome="cancelled";raise

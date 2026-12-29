@@ -85,6 +85,9 @@ def resolve_project(memory, name):
 
 def recall_key(text):
     q = normalized(phrase(text).rstrip(" ?"))
+    q = re.sub(r"^(?:volp[- ]?e|volpi|dis-moi|peux-tu me dire)[, :]+", "", q)
+    q = re.sub(r"[, ]+s'il te plait$", "", q)
+    q = re.sub(r"^ou en est[, ]+(?:mon|le) projet[, :]+", "ou en est mon projet ", q)
     match = re.fullmatch(r"quel(?:le)? est (?:ma|mon) ([\w -]{2,40}?) preferee?", q)
     if match:
         return "preference", match[1]
@@ -92,6 +95,21 @@ def recall_key(text):
     if match:
         return "project", match[1]
     return None
+
+
+def stage_statement(text):
+    """Keep a stage assertion distinct from a question or a prediction."""
+    value = phrase(text)
+    if re.search(r"[?;:.]", value):
+        return None
+    value = re.sub(r"^(?:maintenant|actuellement|en fait|alors)[, ]+", "", value, flags=re.I)
+    match = re.fullmatch(
+        r"(?:il|ce projet|le projet)[, ]+(?:en est|est maintenant|est actuellement|est passé)"
+        r"[, ]+(?:(?:maintenant|actuellement)[, ]+)?((?:au|aux|à|en) .+)", value, re.I)
+    if not match:
+        other = re.fullmatch(r"(?:il|ce projet) (en est .+|est maintenant .+)", value, re.I)
+        return other[1] if other else None
+    return "en est " + re.sub(r"[, ]+(?:maintenant|actuellement)$", "", match[1], flags=re.I)
 
 
 def decision(text):
@@ -115,6 +133,7 @@ class MemoryDialogue:
     def clear(self):
         self.pending = None
         self.topic = None
+        self.diagnostic = ""
 
     def offer(self, note, scope):
         # Start the delay after speech playback, not before it.
@@ -123,6 +142,7 @@ class MemoryDialogue:
     def handle(self, text, scope, explicit):
         pending, self.pending = self.pending, None
         topic, self.topic = self.topic, None
+        self.diagnostic = "suite non reconnue" if topic else ""
         reply = decision(text)
         if pending:
             affirmative = reply in YES or reply in SCOPED
@@ -160,32 +180,42 @@ class MemoryDialogue:
             try:
                 entry = resolve_project(self.memory, key[1]) if key[0] == "project" else self.memory.by_key(*key)
             except ValueError:
+                self.diagnostic = "plusieurs fiches possibles"
                 return "Plusieurs projets correspondent. Peux-tu préciser le nom dans Companion ?", None
             if entry:
                 if entry.kind == "project":
+                    self.diagnostic = "fiche retrouvée"
                     self.topic = (scope, self.clock() + 90, entry.id, entry.updated_at)
                 return f"Tu m’as dit « {entry.text} ».", None
             # Older explicit facts can still be used by the ordinary dialogue.
+            self.diagnostic = "aucune fiche correspondante"
             return None, None
 
         recalled = None
         note = candidate(explicit[0] if explicit else text)
-        if not note and not explicit and topic and scope == topic[0] and self.clock() < topic[1]:
-            stage = re.fullmatch(r"(?:il|ce projet) (en est .+|est maintenant .+)", phrase(text), re.I)
+        if not note and not explicit:
+            stage = stage_statement(text)
+            if stage and (not topic or scope != topic[0] or self.clock() >= topic[1]):
+                if topic or re.search(r"\b(?:montage|assemblage|impression|conception|prototype|construction)\b", stage, re.I):
+                    self.diagnostic = "référence expirée" if topic else "aucun projet actif"
+                    return "De quel projet parles-tu ? Redis-moi son nom et sa nouvelle étape dans la même phrase.", None
+                return None, None
             if stage:
                 entry = self.memory.get(topic[2])
                 if entry and entry.updated_at == topic[3] and entry.kind == "project":
                     label = project_label(entry.text) or entry.key
                     if label:
-                        note = candidate(f"Mon projet {label} {stage[1]}")
+                        note = candidate(f"Mon projet {label} {stage}")
                         if note and note.kind == "project" and note.key == normalized(label):
                             # The spoken alias already resolved to one specific row.
                             # Its corrected display name need not be unique.
                             recalled = entry
                             note = replace(note, recalled=True)
+                            self.diagnostic = "étape reconnue"
                         else:
                             return "Je ne peux pas identifier la fiche à modifier. Peux-tu préciser le projet ?", None
                 else:
+                    self.diagnostic = "fiche modifiée ou supprimée"
                     return "La fiche a changé. Redemande-moi où en est le projet.", None
         if not note and re.search(
                 r"\b(?:enregistre[rz]?|memorise[rz]?|sauvegarde[rz]?|retenir|retiens|garde[rz]?)\s+"
@@ -212,12 +242,14 @@ class MemoryDialogue:
         else:
             old = self.memory.by_key(note.kind, note.key)
         if old and normalized(old.text) == normalized(note.value):
+            self.diagnostic = "étape déjà enregistrée"
             return "Ça, je m’en souviens déjà.", None
         if old and normalized(note.value).startswith("je travaille sur "):
             return None, None
         action = "Je mets ma note à jour" if old else "Je le retiens pour la prochaine fois"
         if note.recalled:
             action = "Je mets à jour la fiche que je viens de te lire"
+            self.diagnostic = "mise à jour proposée"
         return f"« {note.value} ». {action} ? Dis « oui, je confirme » ou « non ».", note
 
     def save(self, note):

@@ -86,10 +86,10 @@ class Companion:
             if self.probe and self.probe[0] == token:
                 self.probe = None
 
-    def probe_turn(self, text, source):
+    def probe_turn(self, text, source, detail=""):
         with self.lock:
             if self.probe and time.monotonic() < self.probe[1] and len(self.probe[2]) < 3:
-                self.probe[2].append(dict(text=text[:240], source=source))
+                self.probe[2].append(dict(text=text[:240], source=source, detail=detail))
 
     def handle(self, data):
         from .core import BusyError

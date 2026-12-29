@@ -71,7 +71,7 @@ $('probe').onclick=async()=>{
    probeToken='';b.textContent='Préparer le diagnostic';
    if(seq!==noteSeq||document.hidden||selectedTab!=='notes'||!auth?.authenticated)return;
    if(!data.rows.length)out.textContent='Aucune phrase traitée.';
-   for(const row of data.rows)out.append(el('p',JSON.stringify(row.text)+' · '+row.source));
+   for(const row of data.rows)out.append(el('p',[JSON.stringify(row.text),row.source,row.detail].filter(Boolean).join(' · ')));
   }
  }catch(e){say(e.message)}finally{b.disabled=false}
 };

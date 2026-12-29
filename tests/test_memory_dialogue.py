@@ -165,6 +165,31 @@ class DialogueTests(unittest.TestCase):
             self.chat("Ce projet est maintenant terminé")
             self.assertIsNone(self.core.memory_dialogue.pending)
 
+    def test_voice_stage_diagnostic_with_corrected_alias(self):
+        a = self.memory.set_project("estar", "Mon projet ISTAR est en impression")
+        self.memory.set_project("istar", "Mon projet ISTAR est en test")
+        control = self.core.companion.handle
+        for stage in ("Il en est au montage maintenant.", "Maintenant, il en est au montage.",
+                      "Il en est maintenant au montage.", "Ce projet est passé au montage."):
+            ticket = control({"action":"probe_start"})
+            with patch.object(self.core.audio, "speak", return_value="spoken") as speak:
+                self.core._audio_turn("Où en est mon projet eStar ?")
+                self.core._audio_turn(stage)
+                self.assertIn("fiche que je viens de te lire", speak.call_args.args[0])
+                self.core._audio_turn("Non merci")
+            rows = control({"action":"probe_read", **ticket})["rows"]
+            self.assertEqual([r["detail"] for r in rows[:2]], ["fiche retrouvée", "mise à jour proposée"])
+            self.assertEqual(self.memory.get(a.id), a)
+        self.assertEqual(self.core.provider.cloud.calls, 0)
+
+    def test_no_project_no_guess_and_no_proposal_on_question(self):
+        self.assertIn("De quel projet", self.chat("Il en est au montage maintenant.")["text"])
+        self.assertIsNone(self.core.memory_dialogue.pending)
+        self.memory.set_project("nova", "Mon projet Nova est prêt")
+        self.chat("Où en est Nova ?")
+        self.chat("Il en est au montage maintenant ?")
+        self.assertIsNone(self.core.memory_dialogue.pending)
+
     def test_unique_spoken_alias_with_shared_corrected_label(self):
         a = self.memory.set_project("estar", "Mon projet ISTAR est en impression")
         b = self.memory.set_project("istar", "Mon projet ISTAR est en test")
