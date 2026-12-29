@@ -544,6 +544,8 @@ class BrainCore:
             if cancelled.is_set():
                 raise TurnCancelled("turn_interrupted")
             expression = self.provider.last_expression if source in {"cloud", "fake"} else None
+            if speak and hasattr(self, "companion") and not self.companion.values.get("emotion", 1):
+                expression = None
             if expression:
                 self.behavior.note_expression(expression)
                 if self.mouth is not None and expression in {"HAPPY", "CURIOUS", "SURPRISED", "TIRED"}:
@@ -581,6 +583,8 @@ class BrainCore:
                             self.memory_dialogue.offer(proposal, scope)
             else:
                 self.memory.record_turn(text, answer)
+            if speak and hasattr(self, "companion"):
+                self.companion.note_mood(expression if audio_status == "spoken" else None)
             logging.getLogger(__name__).info("chat_completed source=%s audio=%s elapsed_ms=%d", source, audio_status, (self.clock() - started) * 1000)
             outcome="completed"
             if voice_generation is not None and hasattr(self, "companion"):

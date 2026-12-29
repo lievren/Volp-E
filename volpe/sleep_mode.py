@@ -71,6 +71,8 @@ class SleepMode:
                 cancelled=self._cancelled=threading.Event()
             self.core.gaze.control(enabled=False,mode='MANUAL')
             self.core.interrupt();self.core.voice_session.stop();self.core.audio.disable_microphone()
+            if hasattr(self.core, 'companion'):
+                self.core.companion.note_mood(None)
             self.core.set_initiatives(False)
             self._step(self.core.eyes.connect,cancelled)
             if self.core.eyes.firmware_mode=='STOP':self._step(self.core.eyes.start,cancelled)

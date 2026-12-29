@@ -16,3 +16,11 @@ Pour valider sur le robot, observer une première réaction puis la reprise du s
 - En dehors des sessions vocales, le regard glisse brièvement sur le côté puis revient au visage. En mode Vives, la première observation demande 8 à 13 secondes de suivi stable sans autre expression. Une cible mobile ou perdue réinitialise cette attente.
 - Pour une réponse vocale avec filtrage des servos actif, le regard peut se décaler légèrement vers le haut et le côté après 350 ms de réflexion. La réponse parlée interrompt cet écart. Les réponses rapides peuvent ne produire aucun mouvement.
 - Le réglage Expressions spontanées contrôle ces comportements. Les compteurs de Personnalité sont relus à l’ouverture de la rubrique. Curiosité compte les expressions curieuses silencieuses acquittées, observation et réflexion comptent les débuts de gestes calculés. Aucun capteur ne mesure ici le déplacement mécanique réel.
+
+## V1.6.0-alpha.3 · Continuité du ton
+
+Lors du relevé avant migration, le Brain en mode Vives cumulait 52 observations, 7 réflexions et 22 expressions silencieuses dont 10 curieuses. Le suivi était actif, avec une erreur de sortie cumulée. Les trois comportements ont été validés visuellement.
+
+Après une réponse vocale terminée, Volp-E garde en RAM une étiquette de ton et une échéance. La joie et la curiosité durent 30 s, la surprise et le calme 12 s. Répéter le même ton avant expiration porte ces durées à 45 et 18 s. Une réponse neutre ou la veille réinitialise cet état. Personnalité affiche la valeur à l’ouverture. Expressivité sur Discret désactive cette continuité.
+
+Le ton peut nuancer la réponse suivante si le sujet s’y prête. La joie et la curiosité peuvent orienter le choix de la prochaine expression silencieuse déjà autorisée, sans répétition immédiate. Les gestes et la bouche utilisent les commandes existantes. Aucun changement de voix, de fréquence des gestes ou de limites mécaniques.

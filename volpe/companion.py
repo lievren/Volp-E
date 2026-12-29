@@ -37,6 +37,7 @@ class Companion:
         self.next_face = 0
         self.previous_face = None
         self.face_count = 0
+        self._mood = None
         self.last_visible = None
         self.returning = False
         try:
@@ -81,6 +82,8 @@ class Companion:
             self.core.audio.companion_volume = values.get('volume', 100)
             gaze.tracker.glances.level = values.get('spontaneous', 0)
             self.values = values
+            if not values.get('emotion', 1):
+                self._mood = None
             return self.snapshot()
 
     def response_allowed(self, name):
@@ -141,7 +144,14 @@ class Companion:
                     if not self._face_ready() or not self.values.get('spontaneous'):
                         return
                     choices = ('CURIOUS', 'HAPPY', 'CURIOUS', 'SURPRISED') if level == 2 else ('CURIOUS','HAPPY')
-                    name = 'CURIOUS' if self.returning else random.choice([x for x in choices if x != self.previous_face])
+                    available = [x for x in choices if x != self.previous_face]
+                    mood = self.mood()
+                    if self.returning:
+                        name = 'CURIOUS'
+                    elif mood in ('CURIOUS', 'HAPPY') and mood in available:
+                        name = mood
+                    else:
+                        name = random.choice(available)
                     self.returning = False
                     self.next_face = now + (random.uniform(18,35) if level == 2 else random.uniform(35,65))
                     result = c.behavior.apply_expression_intent(name, c.eyes)
@@ -157,9 +167,34 @@ class Companion:
         finally:
             c.servos.action_lock.release()
 
+    def mood(self):
+        # Atomic immutable snapshot, also read under the eyes lock.
+        state = self._mood
+        if state and not self.core.sleep_mode.active:
+            label, until = state
+            if self.core.clock() < until:
+                return label
+        return 'NONE'
+
+    def note_mood(self, expression):
+        with self.lock:
+            if (expression not in EXPRESSIONS or not self.values.get('emotion', 1)
+                    or self.core.sleep_mode.active):
+                self._mood = None
+                return
+            duration = 12 if expression in ('SURPRISED', 'TIRED') else 30
+            if expression == self.mood():
+                duration *= 1.5
+            self._mood = (expression, self.core.clock() + duration)
+
     def prompt(self):
         v = self.values
-        return ''.join(options[v.get(k, 1)] for k, options in (
+        tone = {'HAPPY': 'joyeux', 'CURIOUS': 'curieux', 'SURPRISED': 'étonné',
+                'TIRED': 'calme'}.get(self.mood())
+        continuity = (f' Ton dernier message était {tone}. Garde une nuance de ce ton uniquement '
+                      'si le sujet reste léger et pertinent. Sur un sujet sérieux, reste sobre '
+                      'et choisis NONE. Respecte les réglages suivants.' if tone else '')
+        return continuity + ''.join(options[v.get(k, 1)] for k, options in (
             ('humor', (' Évite les plaisanteries.', '', ' Privilégie un humour complice quand le sujet le permet.')),
             ('curiosity', (' Évite les relances facultatives.', '', ' Explore les détails par une courte question pertinente.')),
             ('emotion', (' Garde un ton posé et choisis NONE.', '', ' Varie les intonations du texte et les expressions adaptées.')),
@@ -200,7 +235,7 @@ class Companion:
                 return {'rows': rows}
         if data == {'action': 'read'}:
             return {'values': self.snapshot(), 'spontaneous_count':self.face_count,
-                    'gestures':dict(core.gaze.tracker.glances.counts)}
+                    'mood': self.mood(), 'gestures':dict(core.gaze.tracker.glances.counts)}
         if action == 'list' and set(data) == {'action', 'offset'}:
             if type(data['offset']) is not int or not 0 <= data['offset'] <= 5000:
                 raise ValueError('invalid offset')

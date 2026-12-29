@@ -27,6 +27,33 @@ class CompanionTests(unittest.TestCase):
         self.addCleanup(self.core.close)
         self.control = self.core.companion
 
+    def test_mood_continuity(self):
+        c = self.control
+        with patch.object(self.core, 'clock', return_value=10) as clock:
+            c.note_mood('HAPPY')
+            self.assertIn('joyeux', c.prompt())
+            clock.return_value = 25
+            c.note_mood('HAPPY')
+            clock.return_value = 60
+            self.assertEqual(c.mood(), 'HAPPY')
+            clock.return_value = 70
+            self.assertEqual(c.mood(), 'NONE')
+            c.note_mood('SURPRISED')
+            clock.return_value = 82
+            self.assertEqual(c.mood(), 'NONE')
+
+    def test_mood_reset(self):
+        c = self.control
+        for tag in ('NONE', None, 'invalid'):
+            c.note_mood('CURIOUS')
+            c.note_mood(tag)
+            self.assertEqual(c.mood(), 'NONE')
+        c.note_mood('HAPPY')
+        c.apply({'emotion':0})
+        c.note_mood('CURIOUS')
+        self.assertEqual(c.mood(), 'NONE')
+        self.assertNotIn('joyeux', c.prompt())
+
     def test_spontaneous_only_after_stable_tracking_and_cooldown(self):
         from unittest.mock import Mock
         c = self.core
