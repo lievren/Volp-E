@@ -50,6 +50,7 @@ class GazeRuntime:
         self._simulated_sent = 0
         self._last_latency = None
         self.speech_active = lambda: False
+        self.on_idle_face = None
 
     def _hardware_compatible(self):
         return (self.eyes.firmware_version in {'0.5','0.6','0.7','0.8','0.9','0.10','0.11','0.12','0.13','0.14'}
@@ -76,6 +77,8 @@ class GazeRuntime:
                     self.tracker.speaker.errors += 1
             try:
                 self.tick()
+                if self.on_idle_face:
+                    self.on_idle_face()
             except Exception as exc:
                 LOGGER.warning('gaze_tick_failed reason=%s', type(exc).__name__)
             self._stop.wait(.05)

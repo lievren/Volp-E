@@ -4,10 +4,10 @@ import json
 SCRIPT = 'const bounds=' + json.dumps(LIMITS) + ';\n' + r"""const subnav=document.querySelector('.subnav'), more=$('more'), menu=$('menu');
 let prefsSeq=0, noteSeq=0, offset=0, chosen='HAPPY';
 const micIcon=document.querySelector('#tab-conversation svg').cloneNode(true);
-const labels={volume:'Volume de sortie',rate:'Débit de la voix locale',humor:'Humour',curiosity:'Curiosité',emotion:'Expressivité',
+const labels={spontaneous:'Expressions spontanées',volume:'Volume de sortie',rate:'Débit de la voix locale',humor:'Humour',curiosity:'Curiosité',emotion:'Expressivité',
 tracking_gain:'Sensibilité horizontale',vertical_gain:'Sensibilité verticale',max_speed:'Vitesse horizontale',vertical_max_speed:'Vitesse verticale',
 horizontal_range_fraction:'Amplitude horizontale',vertical_range_fraction:'Amplitude verticale',vertical_anchor_fraction:'Point de visée'};
-const groups={volumeBox:['volume'],traits:['humor','curiosity','emotion','rate'],axes:['vertical_anchor_fraction','tracking_gain','vertical_gain','max_speed','vertical_max_speed','horizontal_range_fraction','vertical_range_fraction']};
+const groups={volumeBox:['volume'],traits:['humor','curiosity','emotion','spontaneous','rate'],axes:['vertical_anchor_fraction','tracking_gain','vertical_gain','max_speed','vertical_max_speed','horizontal_range_fraction','vertical_range_fraction']};
 function dashboardMetrics(s){
  const m=s.system;
  $('metric-temp').textContent=measured(m.temperature_c,' °C');
@@ -91,16 +91,17 @@ async function loadPrefs(group){
  box.replaceChildren();
  if(!auth?.authenticated){box.textContent='Connexion requise.';return}
  try{
-  const {values}=await pref('read');
+  const {values,spontaneous_count}=await pref('read');
   if(seq!==prefsSeq)return;
   const form=el('form','','sliderGroup'), controls=[];
   for(const k of groups[group]){
    const input=el('input',''), label=el('label',labels[k],'slab'), out=el('output','');
    input.type='range';input.id='option-'+k;input.min=bounds[k][0];input.max=bounds[k][1];input.value=values[k];
    label.htmlFor=input.id;label.append(out);
-   input.oninput=()=>{out.value=bounds[k][1]===2?['Discret','Équilibré','Marqué'][input.value]:input.value+(k==='rate'?' mots/min':' %')};
+   input.oninput=()=>{out.value=k==='spontaneous'?['Désactivées','Douces','Vives'][input.value]:bounds[k][1]===2?['Discret','Équilibré','Marqué'][input.value]:input.value+(k==='rate'?' mots/min':' %')};
    input.oninput();form.append(label,input);controls.push([k,input]);
   }
+  if(group==='traits')form.append(el('p','Les yeux et la bouche réagissent au visage suivi et aux réponses. Aucune prise de parole autonome. Expressions silencieuses depuis le démarrage du Brain — '+spontaneous_count,'note'));
   const save=el('button','Enregistrer','primary');form.append(save);
   form.append(el('p',group==='volumeBox'?'Appliqué au prochain extrait vocal. 100 % correspond au niveau validé du robot.':'Les réglages se modifient au repos, hors veille et entretien.','note'));
   form.onsubmit=async e=>{

@@ -27,6 +27,61 @@ class CompanionTests(unittest.TestCase):
         self.addCleanup(self.core.close)
         self.control = self.core.companion
 
+    def test_spontaneous_only_after_stable_tracking_and_cooldown(self):
+        from unittest.mock import Mock
+        c = self.core
+        c.clock = Mock(return_value=100.)
+        c.mouth = Mock()
+        with patch.object(self.control, '_face_ready', return_value=True), \
+             patch.object(c.behavior, 'apply_expression_intent', return_value='OK:EXPR') as send:
+            self.control.idle_face()
+            self.assertIsNone(self.control.face_since)
+            self.control.apply({'spontaneous':1})
+            self.control.idle_face()
+            send.assert_not_called()
+            c.clock.return_value += 4
+            self.control.idle_face()
+            self.assertEqual(send.call_count,1)
+            first = send.call_args.args[0]
+            self.assertIn(first, ('CURIOUS','HAPPY'))
+            c.mouth.set_state.assert_called_once_with(first.lower(),duration=1.2)
+            c.clock.return_value += 15
+            self.control.idle_face()
+            self.assertEqual(send.call_count,1)
+            c.clock.return_value += 70
+            with patch.object(c.voice_session,'snapshot',return_value={'active':True}):
+                self.control.idle_face()
+            self.assertEqual(send.call_count,1)
+            self.control.idle_face()
+            c.clock.return_value += 4
+            self.control.idle_face()
+            self.assertNotEqual(send.call_args.args[0],first)
+            self.assertEqual(self.control.face_count,2)
+
+    def test_expression_interlocks(self):
+        from unittest.mock import Mock
+        c=self.core
+        self.control.apply({'spontaneous':2})
+        c.gaze=Mock(simulation=False,settings=Mock(hardware_authorized=True,frame_ttl_seconds=.5))
+        c.gaze._stop.is_set.return_value=False
+        t=c.gaze.tracker
+        t.mode.return_value='TRACKING'
+        t.phase='tracking'
+        t.last_seen=c.clock()
+        t.stopped=False
+        t.manual_until=0
+        c.eyes=Mock(status='connected',firmware_mode='TRACKING')
+        self.assertTrue(self.control._face_ready())
+        for obj,field,val in ((c.gaze,'simulation',True),(c.eyes,'firmware_mode','STOP'),
+                              (c.sleep_mode,'active',True),(c.servos,'active',True),
+                              (c.power,'active',True),(t,'last_seen',0)):
+            with patch.object(obj,field,val):
+                self.assertFalse(self.control._face_ready())
+        with patch.object(t,'stopped',True):
+            self.assertFalse(self.control.response_allowed('HAPPY'))
+        self.assertTrue(self.control.response_allowed('HAPPY'))
+        self.assertFalse(self.control.response_allowed('CURIOUS'))
+
     def test_profile_restore_and_bounds(self):
         for bad in ({'volume':101}, {'rate':True}, {'vertical_min_us':1200},
                     {'vertical_max_speed':21}, {'hardware_authorized':True}, {'humor':-1}):

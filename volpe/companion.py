@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import re
+import random
 from .memory_dialogue import project_id, project_label
 import tempfile
 import secrets
@@ -17,7 +18,7 @@ GAZE = {
     'vertical_anchor_fraction': (0, 100), 'vertical_gain': (50, 300),
     'vertical_max_speed': (1, 20),
 }
-LIMITS = {**GAZE, 'volume': (0, 100), 'rate': (100, 250),
+LIMITS = {**GAZE, 'volume': (0, 100), 'rate': (100, 250), 'spontaneous': (0, 2),
           'humor': (0, 2), 'curiosity': (0, 2), 'emotion': (0, 2)}
 EXPRESSIONS = ('HAPPY', 'SURPRISED', 'TIRED', 'CURIOUS')
 
@@ -32,6 +33,10 @@ class Companion:
         self.initial_rate = core.audio.local_tts_rate
         self.values = {}
         self.last_expression = float('-inf')
+        self.face_since = None
+        self.next_face = 0
+        self.previous_face = None
+        self.face_count = 0
         try:
             self.apply(json.loads(self.path.read_text(encoding='utf8')), persist=False)
         except FileNotFoundError:
@@ -41,7 +46,7 @@ class Companion:
 
     def snapshot(self):
         with self.lock:
-            values = dict(volume=100, rate=self.initial_rate, humor=1, curiosity=1, emotion=1)
+            values = dict(volume=100, rate=self.initial_rate, humor=1, curiosity=1, emotion=1, spontaneous=0)
             for key in GAZE:
                 v = getattr(self.base, key)
                 values[key] = round(100*v) if v is not None else 50
@@ -74,6 +79,67 @@ class Companion:
             self.core.audio.companion_volume = values.get('volume', 100)
             self.values = values
             return self.snapshot()
+
+    def response_allowed(self, name):
+        c = self.core
+        if (not self.values.get('spontaneous') or name not in EXPRESSIONS
+                or c.sleep_mode.active or c.servos.active or c.power.active
+                or c.gaze.simulation or not c.gaze.settings.hardware_authorized
+                or not c.gaze._hardware_compatible() or c.gaze.tracker.stopped
+                or c.clock() < max(c._manual_eyes_until, c.gaze.tracker.manual_until)
+                or c.clock() - self.last_expression < 5):
+            return False
+        self.last_expression = c.clock()
+        return True
+
+    def _face_ready(self):
+        c = self.core
+        g, t = c.gaze, c.gaze.tracker
+        return (not g.simulation and not g._stop.is_set() and g.settings.hardware_authorized
+                and g._hardware_compatible() and t.mode() == 'TRACKING'
+                and t.phase == 'tracking' and t.last_seen is not None
+                and 0 <= c.clock()-t.last_seen <= g.settings.frame_ttl_seconds
+                and c.eyes.status == 'connected' and c.eyes.firmware_mode == 'TRACKING'
+                and not (c.power.active or c.servos.active or c.sleep_mode.active)
+                and c.clock() >= c._manual_eyes_until)
+
+    def idle_face(self):
+        """One silent expression on stable tracking. Never schedule a replay."""
+        c = self.core
+        level = self.values.get('spontaneous', 0)
+        if not level or c._conversation.locked() or not self._face_ready():
+            self.face_since = None
+            return
+        now = c.clock()
+        if self.face_since is None:
+            self.face_since = now
+        if now-self.face_since < 3 or now < self.next_face or now-self.last_expression < 8:
+            return
+        if not c.servos.action_lock.acquire(False):
+            return
+        try:
+            if c.voice_session.snapshot()['active'] or c.audio.output_busy() or c.audio.listening_status()['microphone_enabled']:
+                self.face_since = None
+                return
+            if not c._conversation.acquire(False):
+                return
+            try:
+                with c.eyes._lock:
+                    if not self._face_ready() or not self.values.get('spontaneous'):
+                        return
+                    choices = ('CURIOUS', 'HAPPY', 'CURIOUS', 'SURPRISED') if level == 2 else ('CURIOUS','HAPPY')
+                    name = random.choice([x for x in choices if x != self.previous_face])
+                    self.next_face = now + (random.uniform(18,35) if level == 2 else random.uniform(35,65))
+                    result = c.behavior.apply_expression_intent(name, c.eyes)
+                if result and result.startswith('OK'):
+                    self.previous_face, self.last_expression = name, now
+                    self.face_count += 1
+                    if c.mouth:
+                        c.mouth.set_state(name.lower(), duration=1.2)
+            finally:
+                c._conversation.release()
+        finally:
+            c.servos.action_lock.release()
 
     def prompt(self):
         v = self.values
@@ -117,7 +183,7 @@ class Companion:
                 self.probe = None
                 return {'rows': rows}
         if data == {'action': 'read'}:
-            return {'values': self.snapshot()}
+            return {'values': self.snapshot(), 'spontaneous_count':self.face_count}
         if action == 'list' and set(data) == {'action', 'offset'}:
             if type(data['offset']) is not int or not 0 <= data['offset'] <= 5000:
                 raise ValueError('invalid offset')

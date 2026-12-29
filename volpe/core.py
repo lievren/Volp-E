@@ -125,6 +125,7 @@ class BrainCore:
         core.gaze = GazeRuntime(core.eyes, config.gaze)
         from .companion import Companion
         core.companion = Companion(core)
+        core.gaze.on_idle_face = core.companion.idle_face
         core.gaze.speech_active = core.audio.array_speech_active
         if core.servos.active or core.sleep_mode.active or core.power.active:core.gaze.control(enabled=False,mode='MANUAL')
         core.eyes.set_intent_observer(core._eyes_intent)
@@ -535,7 +536,8 @@ class BrainCore:
                 self.behavior.note_expression(expression)
                 if self.mouth is not None and expression in {"HAPPY", "CURIOUS", "SURPRISED", "TIRED"}:
                     self.mouth.set_state(expression.lower())
-            if expression and self._expressions_enabled:
+            if expression and (self._expressions_enabled or (
+                    speak and hasattr(self, "companion") and self.companion.response_allowed(expression))):
                 try:
                     self.behavior.apply_expression_intent(expression, self.eyes, cancelled)
                     if self.gaze is not None:
