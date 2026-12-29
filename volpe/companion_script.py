@@ -91,7 +91,7 @@ async function loadPrefs(group){
  box.replaceChildren();
  if(!auth?.authenticated){box.textContent='Connexion requise.';return}
  try{
-  const {values,spontaneous_count}=await pref('read');
+  const {values,spontaneous_count,gestures}=await pref('read');
   if(seq!==prefsSeq)return;
   const form=el('form','','sliderGroup'), controls=[];
   for(const k of groups[group]){
@@ -102,6 +102,7 @@ async function loadPrefs(group){
    input.oninput();form.append(label,input);controls.push([k,input]);
   }
   if(group==='traits')form.append(el('p','Les yeux et la bouche réagissent au visage suivi et aux réponses. Aucune prise de parole autonome. Expressions silencieuses depuis le démarrage du Brain — '+spontaneous_count,'note'));
+  if(group==='traits'&&gestures)form.append(el('p','Curiosité · '+gestures.curiosity+'   Observation · '+gestures.observation+'   Réflexion · '+gestures.reflection,'note'));
   const save=el('button','Enregistrer','primary');form.append(save);
   form.append(el('p',group==='volumeBox'?'Appliqué au prochain extrait vocal. 100 % correspond au niveau validé du robot.':'Les réglages se modifient au repos, hors veille et entretien.','note'));
   form.onsubmit=async e=>{

@@ -168,6 +168,7 @@ class BrainCore:
         from .respeaker import present
         use_array = self.audio.settings.prefer_respeaker and not self.eyes.simulate and present()
         self.audio.select_array(self.gaze.recent_motion if use_array else None)
+        self.gaze.tracker.glances.listening = True
         if self.audio.servo_motion:
             return
         self.gaze.set_interaction(True)
@@ -197,6 +198,8 @@ class BrainCore:
         self.memory_dialogue.clear()
         self.behavior.end_interaction()  # Balance the session's own nested lease.
         if self.gaze is not None:
+            self.gaze.tracker.glances.listening = False
+            self.gaze.tracker.glances.thinking = None
             self.gaze.set_interaction(self._conversation.locked())
 
     def start_gaze(self):
@@ -212,6 +215,8 @@ class BrainCore:
                 self.performance.expect_mouth(self.mouth.snapshot()["seq"])
 
     def _set_state(self, state):
+        if state != 'thinking' and self.gaze is not None:
+            self.gaze.tracker.glances.thinking = None
         self.state = state
         if self.mouth is not None:
             self.mouth.set_state(self._mouth_state())
@@ -287,6 +292,8 @@ class BrainCore:
         with self._interrupt_lock:
             active = self._conversation.locked()
             self._turn_cancel.set()
+            if self.gaze is not None:
+                self.gaze.tracker.glances.thinking = None
             self.memory_dialogue.clear()
             self.behavior.suspend_for_user()
             self.audio.interrupt_output()
@@ -477,7 +484,12 @@ class BrainCore:
             cancelled = self._turn_cancel = threading.Event()
             self.behavior.begin_interaction()
             if self.gaze is not None:
-                self.gaze.set_interaction(True)
+                gestures = self.gaze.tracker.glances
+                reflect = bool(voice_generation is not None and speak and gestures.level
+                               and gestures.listening and self.audio.servo_motion
+                               and self.gaze.tracker.mode() == 'TRACKING')
+                gestures.thinking = self.clock() if reflect else None
+                self.gaze.set_interaction(not reflect)
         started = self.clock()
         trace=self.performance.begin("text");outcome="failed"
         self.provider.cancel_event = cancelled

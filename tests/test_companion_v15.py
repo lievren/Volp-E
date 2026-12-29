@@ -58,6 +58,27 @@ class CompanionTests(unittest.TestCase):
             self.assertNotEqual(send.call_args.args[0],first)
             self.assertEqual(self.control.face_count,2)
 
+    def test_curious_return_after_empty_frames(self):
+        from unittest.mock import Mock
+        c=self.core
+        c.clock=Mock(return_value=100.)
+        self.control.apply({'spontaneous':2})
+        self.control.next_face=190.
+        t=c.gaze.tracker
+        with patch.object(t,'mode',return_value='IDLE'), patch.object(self.control,'_face_ready') as ready, \
+             patch.object(c.behavior,'apply_expression_intent',return_value='OK:EXPR') as send:
+            ready.return_value=True
+            self.control.idle_face()
+            ready.return_value=False
+            c.clock.return_value=t._frame_at=113.
+            self.control.idle_face()
+            ready.return_value=True
+            self.control.idle_face()
+            send.assert_not_called()
+            c.clock.return_value+=3.1
+            self.control.idle_face()
+            send.assert_called_once_with('CURIOUS',c.eyes)
+
     def test_expression_interlocks(self):
         from unittest.mock import Mock
         c=self.core

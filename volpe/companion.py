@@ -37,6 +37,8 @@ class Companion:
         self.next_face = 0
         self.previous_face = None
         self.face_count = 0
+        self.last_visible = None
+        self.returning = False
         try:
             self.apply(json.loads(self.path.read_text(encoding='utf8')), persist=False)
         except FileNotFoundError:
@@ -77,6 +79,7 @@ class Companion:
                     gaze.tracker.epoch += 1
             self.core.audio.local_tts_rate = values.get('rate', self.initial_rate)
             self.core.audio.companion_volume = values.get('volume', 100)
+            gaze.tracker.glances.level = values.get('spontaneous', 0)
             self.values = values
             return self.snapshot()
 
@@ -107,13 +110,23 @@ class Companion:
         """One silent expression on stable tracking. Never schedule a replay."""
         c = self.core
         level = self.values.get('spontaneous', 0)
-        if not level or c._conversation.locked() or not self._face_ready():
+        t = c.gaze.tracker
+        now = c.clock()
+        if not level or c._conversation.locked() or t.glances.listening or t.mode() in ('STOP','MANUAL','INTERACTION'):
+            self.returning = False
+            self.face_since = self.last_visible = None
+            return
+        if not self._face_ready():
+            if (self.last_visible is not None and now-self.last_visible >= 12
+                    and t.target is None and t._frame_at is not None
+                    and now-t._frame_at <= t.settings.frame_ttl_seconds):
+                self.returning = True
             self.face_since = None
             return
-        now = c.clock()
+        self.last_visible = now
         if self.face_since is None:
             self.face_since = now
-        if now-self.face_since < 3 or now < self.next_face or now-self.last_expression < 8:
+        if now-self.face_since < 3 or (not self.returning and now < self.next_face) or now-self.last_expression < 8:
             return
         if not c.servos.action_lock.acquire(False):
             return
@@ -128,12 +141,15 @@ class Companion:
                     if not self._face_ready() or not self.values.get('spontaneous'):
                         return
                     choices = ('CURIOUS', 'HAPPY', 'CURIOUS', 'SURPRISED') if level == 2 else ('CURIOUS','HAPPY')
-                    name = random.choice([x for x in choices if x != self.previous_face])
+                    name = 'CURIOUS' if self.returning else random.choice([x for x in choices if x != self.previous_face])
+                    self.returning = False
                     self.next_face = now + (random.uniform(18,35) if level == 2 else random.uniform(35,65))
                     result = c.behavior.apply_expression_intent(name, c.eyes)
                 if result and result.startswith('OK'):
                     self.previous_face, self.last_expression = name, now
                     self.face_count += 1
+                    if name == 'CURIOUS':
+                        c.gaze.tracker.glances.counts['curiosity'] += 1
                     if c.mouth:
                         c.mouth.set_state(name.lower(), duration=1.2)
             finally:
@@ -183,7 +199,8 @@ class Companion:
                 self.probe = None
                 return {'rows': rows}
         if data == {'action': 'read'}:
-            return {'values': self.snapshot(), 'spontaneous_count':self.face_count}
+            return {'values': self.snapshot(), 'spontaneous_count':self.face_count,
+                    'gestures':dict(core.gaze.tracker.glances.counts)}
         if action == 'list' and set(data) == {'action', 'offset'}:
             if type(data['offset']) is not int or not 0 <= data['offset'] <= 5000:
                 raise ValueError('invalid offset')

@@ -3,6 +3,7 @@ import math
 import time
 from .gaze_models import parse_frame
 from .direction import SpeakerDirection
+from .glances import Glances
 from .gaze_settings import GazeSettings, position_to_us,vertical_position_to_us
 
 PRIORITIES = {'STOP': 5, 'MANUAL': 4, 'INTERACTION': 3, 'TRACKING': 2, 'IDLE': 1}
@@ -58,6 +59,8 @@ class GazeTracker:
         self.epoch = 0
         self.phase = 'idle'
         self.resource_ok = True
+        self.glances = Glances()
+        self._glance_until = 0.0
         self.speaker = SpeakerDirection(self.settings)
         self.speaker_switches = 0
 
@@ -217,20 +220,35 @@ class GazeTracker:
         self._last_step = now
         mode = self.mode(now)
         if mode != 'TRACKING':
+            self.glances.reset()
             self.phase = mode.lower()
             return None
         fresh = self.last_seen is not None and now-self.last_seen <= self.settings.lost_hold_seconds
         desired = self.filtered_x if fresh else .5
         self.phase = ('tracking' if self._frame_at == self.last_seen and now-self._frame_at <= self.settings.frame_ttl_seconds
                       else 'holding') if fresh else 'returning'
+        dx, offset_y = self.glances.offsets(self, now)
+        if dx or offset_y:
+            self._glance_until = now + .6
+        settling = now < self._glance_until and not dx and not offset_y
+        def bounded(value, span):
+            return max(.5-span/2, min(.5+span/2, value))
+        if dx:
+            desired = bounded(desired+dx, self.settings.horizontal_range_fraction)
         difference = desired-self.position
-        if not fresh or abs(difference) > self.settings.dead_zone:
+        if settling or not fresh or abs(difference) > self.settings.dead_zone:
             self.position += max(-self.settings.max_speed*dt, min(self.settings.max_speed*dt, difference))
         if self.settings.vertical_enabled:
-            dy=(self.filtered_y if fresh else .5)-self.position_y
-            if not fresh or abs(dy)>self.settings.vertical_dead_zone:
+            vertical = self.filtered_y if fresh else .5
+            if offset_y:
+                vertical = bounded(vertical+offset_y, self.settings.vertical_range_fraction)
+            dy=vertical-self.position_y
+            if settling or not fresh or abs(dy)>self.settings.vertical_dead_zone:
                 limit=self.settings.vertical_max_speed*dt
                 self.position_y+=max(-limit,min(limit,dy))
+        if settling and abs(desired-self.position)<1e-8 and (
+                not self.settings.vertical_enabled or abs(vertical-self.position_y)<1e-8):
+            self._glance_until = 0.0
         if not fresh and abs(self.position-.5) < 1e-9 and (not self.settings.vertical_enabled or abs(self.position_y-.5)<1e-9):
             self.position = .5
             self.target = None

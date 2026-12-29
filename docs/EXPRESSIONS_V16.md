@@ -9,3 +9,10 @@ Dans **Plus → Personnalité**, choisir le niveau et enregistrer au repos. Le r
 Le contrôleur reçoit les mêmes commandes que pour les expressions manuelles. Aucune commande START, aucune nouvelle valeur de calibration et aucun appel de transcription ne sont générés par le planificateur. Le suivi reprend après la pause habituelle des expressions.
 
 Pour valider sur le robot, observer une première réaction puis la reprise du suivi. Passer en veille et vérifier que les yeux restent fermés. Après réveil, vérifier le suivi et la conversation. Le compteur porte sur les commandes acquittées, pas sur une mesure mécanique.
+
+## Curiosité, observation et réflexion
+
+- Après au moins 12 secondes sans cible avec des images récentes, trois secondes de suivi au retour favorisent une expression curieuse. Le délai minimal entre expressions reste actif.
+- En dehors des sessions vocales, le regard glisse brièvement sur le côté puis revient au visage. En mode Vives, la première observation demande 8 à 13 secondes de suivi stable sans autre expression. Une cible mobile ou perdue réinitialise cette attente.
+- Pour une réponse vocale avec filtrage des servos actif, le regard peut se décaler légèrement vers le haut et le côté après 350 ms de réflexion. La réponse parlée interrompt cet écart. Les réponses rapides peuvent ne produire aucun mouvement.
+- Le réglage Expressions spontanées contrôle ces comportements. Les compteurs de Personnalité sont relus à l’ouverture de la rubrique. Curiosité compte les expressions curieuses silencieuses acquittées, observation et réflexion comptent les débuts de gestes calculés. Aucun capteur ne mesure ici le déplacement mécanique réel.
