@@ -2,7 +2,7 @@
 import logging
 import re
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from .behavior import normalized
 
 
@@ -12,6 +12,7 @@ class Note:
     key: str
     value: str
     retry: bool = False
+    revision: tuple = ()
 
 
 def phrase(text):
@@ -51,12 +52,42 @@ def candidate(text):
     return None
 
 
+def project_label(text):
+    match = re.fullmatch(r"mon projet ([\w -]{1,40}?) (?:en est|est) .+", text, re.I)
+    if not match:
+        match = re.fullmatch(r"je travaille sur (?:le |mon )?projet (.{1,60})", text, re.I)
+    return match[1] if match else None
+
+
+def project_id(name):
+    return re.sub(r"[\s-]+", "", normalized(name))
+
+
+def resolve_project(memory, name):
+    """A corrected display name and the original key identify the same row."""
+    target = project_id(name)
+    found = None
+    for offset in range(0, memory.max_items, 100):
+        rows = memory.list(kind="project", subject="user", limit=100, offset=offset)
+        for row in rows:
+            if not row.key or not target:
+                continue
+            label = project_label(row.text) or row.key
+            if target in (project_id(row.key), project_id(label)):
+                if found:
+                    raise ValueError("ambiguous project")
+                found = row
+        if len(rows) < 100:
+            break
+    return found
+
+
 def recall_key(text):
     q = normalized(phrase(text).rstrip(" ?"))
     match = re.fullmatch(r"quel(?:le)? est (?:ma|mon) ([\w -]{2,40}?) preferee?", q)
     if match:
         return "preference", match[1]
-    match = re.fullmatch(r"ou en est (?:mon|le) projet ([\w -]{1,60})", q)
+    match = re.fullmatch(r"(?:ou en est|ou en suis-je avec|quel est le statut de) (?:(?:mon|le) projet )?([\w -]{1,60})", q)
     if match:
         return "project", match[1]
     return None
@@ -78,10 +109,11 @@ NO = {"non", "non merci", "non ne retiens pas", "non ne retiens pas ca", "laisse
 class MemoryDialogue:
     def __init__(self, memory, clock):
         self.memory, self.clock = memory, clock
-        self.pending = None
+        self.clear()
 
     def clear(self):
         self.pending = None
+        self.topic = None
 
     def offer(self, note, scope):
         # Start the delay after speech playback, not before it.
@@ -89,6 +121,7 @@ class MemoryDialogue:
 
     def handle(self, text, scope, explicit):
         pending, self.pending = self.pending, None
+        topic, self.topic = self.topic, None
         reply = decision(text)
         if pending:
             affirmative = reply in YES or reply in SCOPED
@@ -109,26 +142,40 @@ class MemoryDialogue:
                 if note.retry or re.search(r"\b(?:non|pas|jamais|annule|aucun|rien|refuse|plus)\b", reply):
                     return "Je n’ai rien enregistré.", None
                 return ("Je n’ai pas compris ton choix. Pour garder cette note, dis « enregistre ce souvenir » ou « non ».",
-                        Note(note.kind, note.key, note.value, retry=True))
+                        replace(note, retry=True))
         if reply in YES or reply in {"enregistre ce souvenir", "je confirme"}:
             return "Je n’ai plus de proposition en attente. Redis-moi ce que tu veux retenir.", None
 
         if explicit:
             note = candidate(explicit[0])
-            if note:
+            if note and note.kind != "project":
                 return self.save(note), None
-            stored = self.memory.remember(*explicit)
-            return ("D’accord, je m’en souviendrai." if stored else "Je m’en souvenais déjà."), None
+            if not note:
+                stored = self.memory.remember(*explicit)
+                return ("D’accord, je m’en souviendrai." if stored else "Je m’en souvenais déjà."), None
 
         key = recall_key(text)
         if key:
-            entry = self.memory.by_key(*key)
+            try:
+                entry = resolve_project(self.memory, key[1]) if key[0] == "project" else self.memory.by_key(*key)
+            except ValueError:
+                return "Plusieurs projets correspondent. Peux-tu préciser le nom dans Companion ?", None
             if entry:
+                if entry.kind == "project":
+                    self.topic = (scope, self.clock() + 90, entry.id, entry.updated_at)
                 return f"Tu m’as dit « {entry.text} ».", None
             # Older explicit facts can still be used by the ordinary dialogue.
             return None, None
 
-        note = candidate(text)
+        note = candidate(explicit[0] if explicit else text)
+        if not note and not explicit and topic and scope == topic[0] and self.clock() < topic[1]:
+            stage = re.fullmatch(r"(?:il|ce projet) (en est .+|est maintenant .+)", phrase(text), re.I)
+            if stage:
+                entry = self.memory.get(topic[2])
+                if entry and entry.updated_at == topic[3] and entry.kind == "project":
+                    label = project_label(entry.text) or entry.key
+                    if label:
+                        note = candidate(f"Mon projet {label} {stage[1]}")
         if not note and re.search(
                 r"\b(?:enregistre[rz]?|memorise[rz]?|sauvegarde[rz]?|retenir|retiens|garde[rz]?)\s+"
                 r"(?:(?:moi|bien|donc|aussi) )?(?:ce souvenir|ca\b|cela\b|cette (?:info|note)|en memoire|dans (?:ta|la) memoire)"
@@ -136,17 +183,38 @@ class MemoryDialogue:
             return "Je n’ai rien enregistré. Redis-moi la phrase en commençant par mon projet ou ma couleur préférée.", None
         if not note:
             return None, None
-        old = self.memory.by_key(note.kind, note.key)
+        if note.kind == "project":
+            try:
+                old = resolve_project(self.memory, note.key)
+            except ValueError:
+                return "Plusieurs projets correspondent. Je n’ai rien modifié.", None
+            if old:
+                label = project_label(old.text)
+                spoken = project_label(note.value)
+                value = note.value
+                if label and spoken:
+                    start = value.casefold().index("projet ") + len("projet ")
+                    value = value[:start] + label + value[start + len(spoken):]
+                note = replace(note, key=old.key, value=value, revision=(old.id, old.updated_at, old.text))
+            if explicit:
+                return self.save(note), None
+        else:
+            old = self.memory.by_key(note.kind, note.key)
         if old and normalized(old.text) == normalized(note.value):
             return "Ça, je m’en souviens déjà.", None
         if old and normalized(note.value).startswith("je travaille sur "):
             return None, None
         action = "Je mets ma note à jour" if old else "Je le retiens pour la prochaine fois"
-        return f"« {phrase(text)} ». {action} ? Dis « oui, je confirme » ou « non ».", note
+        return f"« {note.value} ». {action} ? Dis « oui, je confirme » ou « non ».", note
 
     def save(self, note):
         try:
             write = self.memory.set_project if note.kind == "project" else self.memory.set_preference
+            if note.kind == "project":
+                current = resolve_project(self.memory, project_label(note.value) or note.key)
+                revision = (current.id, current.updated_at, current.text) if current else ()
+                if revision != note.revision:
+                    return "La fiche a changé. Je n’ai rien modifié."
             write(note.key, note.value)
             saved = self.memory.by_key(note.kind, note.key)
             if not saved or saved.text != note.value:

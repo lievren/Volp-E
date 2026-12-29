@@ -503,7 +503,7 @@ class BrainCore:
                 self.performance.mark("memory_start")
                 history = self.memory.messages()
                 previous = next((m["content"] for m in reversed(history) if m["role"] == "user"), "")
-                memories = self.memory.context(text + " " + previous)
+                memories = self.memory.context(text, previous=previous)
                 self.performance.mark("memory_end")
                 messages.append({"role": "system", "content": "Souvenirs: " + json.dumps(memories, ensure_ascii=False)})
                 messages.extend(history)

@@ -253,10 +253,14 @@ class MemoryManager:
             return [{'text': text, 'subject': subject} for text, subject in
                     self._db.execute('SELECT text,subject FROM facts ORDER BY id LIMIT ?', (self.max_items,))]
 
-    def context(self, query=None):
+    def context(self, query=None, *, previous=""):
         entries = self.list(limit=self.settings.context_items if query is None else 100)
         if query is not None:
             terms = _terms(query)
+            # Only inherit a topic for an actual follow-up, not a new question.
+            if previous and re.match(r"^(?:et (?:ensuite|après|maintenant|pour ça)|ensuite|et là|comment continuer|quelle est la suite)\b",
+                                     query.strip().casefold()):
+                terms |= _terms(previous)
             # Prefer matching keys, then matching words. Preserve recency on ties.
             def score(entry):
                 return 3 * len(terms & _terms(entry.key or "")) + len(terms & _terms(entry.text))

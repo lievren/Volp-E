@@ -131,6 +131,57 @@ class DialogueTests(unittest.TestCase):
         self.assertTrue(unverified_claim("Je l’ai bien enregistré."))
         self.assertFalse(unverified_claim("Pour enregistrer un fichier, clique ici."))
 
+    def test_corrected_name_and_original_key_share_one_project(self):
+        original = self.memory.set_project("estar", "Mon projet eStar est prêt")
+        self.memory.update(original.id, "Mon projet ISTAR est prêt")
+        for name in ("ISTAR", "eStar", "I-Star", "I STAR"):
+            answer = self.chat(f"Où en est mon projet {name} ?")
+            self.assertIn("ISTAR", answer["text"])
+            self.assertEqual(answer["source"], "memory")
+        self.assertIn("ISTAR", self.chat("Mon projet eStar est en test")["text"])
+        self.chat("Non")
+        self.assertIn("prêt", self.memory.get(original.id).text)
+        self.chat("Mon projet ISTAR est en test")
+        self.chat("Oui, je confirme")
+        self.assertEqual(len(self.memory.list()), 1)
+        self.assertEqual(self.memory.get(original.id).text, "Mon projet ISTAR est en test")
+        self.assertEqual(self.core.provider.cloud.calls, 0)
+
+    def test_stage_follows_local_recall_only_once(self):
+        row = self.memory.set_project("nova", "Mon projet Nova est prêt")
+        self.chat("Où en est Nova ?")
+        self.assertIn("Nova", self.chat("Il en est au montage.")["text"])
+        self.assertEqual(self.memory.get(row.id), row)
+        self.chat("Oui, je confirme")
+        self.assertIn("montage", self.memory.get(row.id).text)
+        for stop in ("expire", "interrupt", "topic"):
+            self.chat("Où en est Nova ?")
+            if stop == "expire":
+                self.now += 91
+            elif stop == "interrupt":
+                self.core.interrupt()
+            else:
+                self.chat("Bonjour")
+            self.chat("Ce projet est maintenant terminé")
+            self.assertIsNone(self.core.memory_dialogue.pending)
+
+    def test_collision_and_deleted_offer(self):
+        first = self.memory.set_project("a-b", "Mon projet A-B est prêt")
+        second = self.memory.set_project("ab", "Mon projet AB est terminé")
+        self.assertIn("Plusieurs", self.chat("Mon projet AB est en test")["text"])
+        self.chat("Oui, je confirme")
+        self.assertEqual(len(self.memory.list()), 2)
+        self.memory.delete(second.id)
+        self.chat("Mon projet AB est en test")
+        self.memory.delete(first.id)
+        self.chat("Oui, je confirme")
+        self.assertFalse(self.memory.facts())
+
+    def test_context_does_not_copy_old_topic_into_unrelated_request(self):
+        self.memory.set_project("orion", "Châssis assemblé")
+        self.assertTrue(self.memory.context("Et ensuite ?", previous="Projet Orion"))
+        self.assertFalse(self.memory.context("Quel temps fait-il ?", previous="Projet Orion"))
+
     def test_voice_failure_never_arms_confirmation(self):
         with patch.object(self.core.audio, "speak", return_value="error"):
             self.chat("Je préfère les oranges", speak=True)
