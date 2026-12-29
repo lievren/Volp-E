@@ -165,6 +165,34 @@ class DialogueTests(unittest.TestCase):
             self.chat("Ce projet est maintenant terminé")
             self.assertIsNone(self.core.memory_dialogue.pending)
 
+    def test_unique_spoken_alias_with_shared_corrected_label(self):
+        a = self.memory.set_project("estar", "Mon projet ISTAR est en impression")
+        b = self.memory.set_project("istar", "Mon projet ISTAR est en test")
+        def offer():
+            answer = self.chat("Où en est mon projet eStar ?")
+            self.assertIn("impression", answer["text"])
+            reply = self.chat("Il en est au montage maintenant.")
+            self.assertIn("fiche que je viens de te lire", reply["text"])
+            self.assertEqual(reply["source"], "memory")
+        offer()
+        self.chat("Non merci")
+        self.assertEqual(self.memory.get(a.id), a)
+        offer()
+        self.chat("Oui, je confirme")
+        self.assertIn("montage", self.memory.get(a.id).text)
+        self.assertEqual(self.memory.get(b.id), b)
+        self.assertEqual(len(self.memory.list()), 2)
+        self.assertIn("Plusieurs", self.chat("Où en est mon projet ISTAR ?")["text"])
+        self.assertEqual(self.core.provider.cloud.calls, 0)
+
+    def test_recalled_project_deleted_before_confirmation(self):
+        a = self.memory.set_project("estar", "Mon projet ISTAR est en impression")
+        self.chat("Où en est mon projet eStar ?")
+        self.chat("Il en est au montage maintenant.")
+        self.memory.delete(a.id)
+        self.assertIn("changé", self.chat("Oui, je confirme")["text"])
+        self.assertFalse(self.memory.facts())
+
     def test_collision_and_deleted_offer(self):
         first = self.memory.set_project("a-b", "Mon projet A-B est prêt")
         second = self.memory.set_project("ab", "Mon projet AB est terminé")

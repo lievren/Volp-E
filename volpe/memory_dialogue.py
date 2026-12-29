@@ -13,6 +13,7 @@ class Note:
     value: str
     retry: bool = False
     revision: tuple = ()
+    recalled: bool = False
 
 
 def phrase(text):
@@ -167,6 +168,7 @@ class MemoryDialogue:
             # Older explicit facts can still be used by the ordinary dialogue.
             return None, None
 
+        recalled = None
         note = candidate(explicit[0] if explicit else text)
         if not note and not explicit and topic and scope == topic[0] and self.clock() < topic[1]:
             stage = re.fullmatch(r"(?:il|ce projet) (en est .+|est maintenant .+)", phrase(text), re.I)
@@ -176,6 +178,15 @@ class MemoryDialogue:
                     label = project_label(entry.text) or entry.key
                     if label:
                         note = candidate(f"Mon projet {label} {stage[1]}")
+                        if note and note.kind == "project" and note.key == normalized(label):
+                            # The spoken alias already resolved to one specific row.
+                            # Its corrected display name need not be unique.
+                            recalled = entry
+                            note = replace(note, recalled=True)
+                        else:
+                            return "Je ne peux pas identifier la fiche à modifier. Peux-tu préciser le projet ?", None
+                else:
+                    return "La fiche a changé. Redemande-moi où en est le projet.", None
         if not note and re.search(
                 r"\b(?:enregistre[rz]?|memorise[rz]?|sauvegarde[rz]?|retenir|retiens|garde[rz]?)\s+"
                 r"(?:(?:moi|bien|donc|aussi) )?(?:ce souvenir|ca\b|cela\b|cette (?:info|note)|en memoire|dans (?:ta|la) memoire)"
@@ -185,7 +196,7 @@ class MemoryDialogue:
             return None, None
         if note.kind == "project":
             try:
-                old = resolve_project(self.memory, note.key)
+                old = recalled or resolve_project(self.memory, note.key)
             except ValueError:
                 return "Plusieurs projets correspondent. Je n’ai rien modifié.", None
             if old:
@@ -205,13 +216,16 @@ class MemoryDialogue:
         if old and normalized(note.value).startswith("je travaille sur "):
             return None, None
         action = "Je mets ma note à jour" if old else "Je le retiens pour la prochaine fois"
+        if note.recalled:
+            action = "Je mets à jour la fiche que je viens de te lire"
         return f"« {note.value} ». {action} ? Dis « oui, je confirme » ou « non ».", note
 
     def save(self, note):
         try:
             write = self.memory.set_project if note.kind == "project" else self.memory.set_preference
             if note.kind == "project":
-                current = resolve_project(self.memory, project_label(note.value) or note.key)
+                current = (self.memory.get(note.revision[0]) if note.recalled
+                           else resolve_project(self.memory, project_label(note.value) or note.key))
                 revision = (current.id, current.updated_at, current.text) if current else ()
                 if revision != note.revision:
                     return "La fiche a changé. Je n’ai rien modifié."
