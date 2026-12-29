@@ -40,6 +40,36 @@ class SleepTests(unittest.TestCase):
         self.assertTrue(c.gaze.snapshot()['enabled']);self.assertFalse(c.audio.listening_status()['microphone_enabled'])
         self.assertFalse(c.behavior.snapshot()['initiatives_enabled'])
 
+    def test_tracking_ownership_dropped_without_serial_during_sleep(self):
+        c = self.core
+        c.eyes.start()
+        c.gaze._owns = c.gaze._caps = c.gaze._listening_hold = True
+        c.sleep_mode.control('sleep')
+        before = len(c.eyes._serial.writes)
+        with patch.object(c.eyes, 'send_tracking_intent') as send:
+            for _ in range(10):
+                c.gaze.tick()
+            send.assert_not_called()
+        self.assertFalse(c.gaze._owns or c.gaze._caps or c.gaze._listening_hold)
+        self.assertEqual(c.gaze.snapshot()['output_errors'], 0)
+        self.assertEqual(len(c.eyes._serial.writes), before)
+        c.sleep_mode.control('wake')
+        self.assertFalse(c.gaze.motion_reserved())
+        self.assertTrue(c.gaze.snapshot()['enabled'])
+
+    def test_reservation_while_waiting_for_serial_invalidates_intent(self):
+        c = self.core
+        c.eyes.start()
+        c.gaze._resource_guard = lambda _: True
+        c.gaze._owns = c.gaze._caps = True
+        c.gaze.control(enabled=False, mode='MANUAL')
+        with patch.object(c.gaze, 'motion_reserved', side_effect=[False, True]) as reserved:
+            before = len(c.eyes._serial.writes)
+            c.gaze.tick()
+            self.assertEqual(reserved.call_count, 2)
+            self.assertEqual(len(c.eyes._serial.writes), before)
+            self.assertEqual(c.gaze.snapshot()['output_errors'], 0)
+
     def test_restart_preserves_latch_without_opening_or_starting_arduino(self):
         self.core.sleep_mode.control('sleep')
         other=BrainCore.from_config(self.cfg)

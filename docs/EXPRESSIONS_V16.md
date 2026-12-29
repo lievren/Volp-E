@@ -30,3 +30,17 @@ Le ton peut nuancer la réponse suivante si le sujet s’y prête. La joie et la
 Après validation du ton en conversation, le suivi logique restait en TRACKING malgré la perte de la liaison série. Trois relevés sur 12 secondes montraient 1 423 commandes et une erreur de sortie. La cause de la coupure reste à établir.
 
 Companion indique désormais quand le suivi nécessite une relance. Arrêter l’écoute, dégager les mécanismes et choisir « Relancer les yeux » dans Regard. Confirmer uniquement si les yeux peuvent bouger. Le bouton réutilise la commande explicite du Brain. Une actualisation de la page ne déclenche aucun mouvement. La veille, l’entretien et l’arrêt prioritaire gardent leurs commandes dédiées.
+
+### Endurance du 29 décembre 2026
+
+Essai utilisateur de 10 minutes sans immobilisation. Les compteurs couvrent environ 20 minutes depuis le lancement du Brain à 23 h 07, sans redémarrage. Sur les trois relevés espacés de 6 secondes, 2 601, 2 626 puis 2 649 commandes physiques, zéro erreur de sortie, liaison connectée et suivi actif. Le dernier contrôle après déploiement indiquait 126 commandes. Le journal du Brain compte 19 échanges terminés et aucune entrée audio_failed sur la période. Les 20 expressions silencieuses incluent 9 curiosités. Les autres compteurs indiquent 12 observations et 8 réflexions.
+
+Température ponctuelle de 60,1 °C, indicateur 0x80008. La panne série ne s’est pas reproduite. La reprise après coupure reste validée en simulation uniquement pour cette version. Prochain contrôle en conditions réelles, mise en veille puis réveil depuis Companion et reprise du suivi sur les deux axes sans intervention supplémentaire.
+
+## V1.6.0-rc.1 · Stabilisation de la veille
+
+Sur l’alpha.4, l’utilisateur a confirmé la fermeture et l’immobilité des yeux, puis la reprise du suivi, des expressions et de la synchronisation labiale. Après le réveil, le compteur est passé de 4 477 à 4 518 commandes sur 12 secondes. Une protection des servos a bloqué une demande de suivi (ServoMaintenanceError). Aucun EyesTimeoutError dans le journal du Brain sur cette période.
+
+La version candidate suspend les intentions de suivi quand la veille, l’entretien ou la préparation à l’arrêt réserve les servos. Elle abandonne la commande en attente si cette réservation commence avant l’accès série et renouvelle la négociation des capacités au retour. La protection du pilote reste en place. Les limites mécaniques et le firmware sont inchangés.
+
+Pour valider sur le robot, relever les erreurs de sortie, mettre en veille pendant 30 secondes puis réveiller Volp-E. Vérifier la reprise des deux axes, les expressions et la synchronisation de la bouche pendant une réponse. Comparer ensuite les compteurs et le journal du Brain. Une panne série réelle reste distincte de ce blocage et nécessite une relance explicite.

@@ -126,6 +126,9 @@ class BrainCore:
         from .companion import Companion
         core.companion = Companion(core)
         core.gaze.on_idle_face = core.companion.idle_face
+        core.gaze.motion_reserved = lambda: (
+            core.sleep_mode.active or core.servos.active or core.power.active
+        )
         core.gaze.speech_active = core.audio.array_speech_active
         if core.servos.active or core.sleep_mode.active or core.power.active:core.gaze.control(enabled=False,mode='MANUAL')
         core.eyes.set_intent_observer(core._eyes_intent)

@@ -1,4 +1,4 @@
-# Volp-E · Companion v1.5.0
+# Volp-E · Companion v1.6.0-rc.1
 
 **Volp-E est un robot compagnon qui suit une personne du regard, écoute et répond en français.** Ses six servomoteurs animent les yeux et les paupières. Sa bouche lumineuse accompagne les syllabes et se referme pendant les silences.
 
@@ -9,6 +9,12 @@
 </p>
 
 Le **Raspberry Pi 3A+ de 512 Mo** exécute le Brain, pilote les expressions et héberge l’application Companion. Le PC peut rester éteint. La conversation complète utilise Internet pour la transcription et la génération des réponses. La voix, la bouche et le suivi visuel fonctionnent sur le robot.
+
+## Version candidate v1.6.0-rc.1
+
+- **Mémoire** — Choisis la [fiche de référence et les alias](docs/BASELINE_V16_ALPHA1.md) d’un projet. Volp-E peut proposer une mise à jour au tour suivant et attend ton accord avant de l’enregistrer.
+- **Personnalité** — Les [expressions spontanées](docs/EXPRESSIONS_V16.md) accompagnent l’observation, la curiosité et la réflexion. Une nuance du ton précédent peut rester en mémoire vive pendant 45 secondes au maximum.
+- **Regard** — Si la liaison série se coupe, arrête l’écoute, dégage les mécanismes et utilise « Relancer les yeux ». La veille suspend les commandes de suivi jusqu’au réveil.
 
 ## Nouveautés de la v1.5.0
 
