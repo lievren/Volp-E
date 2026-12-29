@@ -21,6 +21,10 @@ function syncHome(){
  $('home-panel').classList.toggle('sleeping',!!last?.sleep?.active);
  $('homeTitle').textContent=!live?($('connection').textContent):last.sleep?.active?'En veille':last.servos?.active?'En entretien':last.session.active?'En conversation':last.health.cloud_configured?'Prêt à discuter':'En mode local';
  $('homeState').textContent=live?(last.session.active||last.servos?.active||!last.health.cloud_configured?$('activity').textContent:last.sleep?.active?'Les yeux sont fermés.':[$('microphone').textContent,last.gaze.enabled&&last.gaze.mode!=='STOP'?'Suivi actif':'Suivi en pause'].join('  ·  ')):auth?.authenticated===false?'Associe ton téléphone pour continuer.':'Vérifie le réseau. Une écoute peut rester active.';
+ if(live&&eyesOffline(last)&&!last.sleep?.active&&!last.servos?.active&&last.gaze.mode!=='STOP'){
+  const hint=last.phase==='IDLE'?'Regard → Relancer les yeux':'Arrête l’écoute avant la relance';
+  $('homeState').textContent=(last.phase==='IDLE'?$('microphone').textContent:$('activity').textContent)+' · Suivi interrompu · '+hint;
+ }
  $('timer').classList.toggle('inactive',!live||!last.session.active);
  $('dot').classList.toggle('connected',!!live);
  if(live&&$('updated').textContent==='Mesures indisponibles'){
@@ -37,7 +41,7 @@ function syncHome(){
  if(!micIcon.isConnected)$('microphone').prepend(micIcon);
  $('microphone').classList.toggle('active',!!(live&&a?.microphone_enabled));
  $('talkLink').lastElementChild.previousSibling.textContent=live&&last.session.active?' Revenir au dialogue ':' Ouvrir la conversation ';
- $('express').disabled=!live||!$('clearEyes').checked||last.session.active||last.sleep?.active||last.servos?.active||last.gaze.mode==='STOP';
+ $('express').disabled=!live||eyesOffline(last)||!$('clearEyes').checked||last.session.active||last.sleep?.active||last.servos?.active||last.gaze.mode==='STOP';
  $('express').textContent=last?.session.active?'Arrête la conversation pour envoyer':'Envoyer au robot';
  for(const button of document.querySelectorAll('.sliderGroup button'))button.disabled=!live||(!button.closest("#volumeBox")&&!!last?.session.active)||!!last?.sleep?.active||!!last?.servos?.active||button.dataset.busy==='1';
 }

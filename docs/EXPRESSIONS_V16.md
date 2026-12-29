@@ -24,3 +24,9 @@ Lors du relevé avant migration, le Brain en mode Vives cumulait 52 observations
 Après une réponse vocale terminée, Volp-E garde en RAM une étiquette de ton et une échéance. La joie et la curiosité durent 30 s, la surprise et le calme 12 s. Répéter le même ton avant expiration porte ces durées à 45 et 18 s. Une réponse neutre ou la veille réinitialise cet état. Personnalité affiche la valeur à l’ouverture. Expressivité sur Discret désactive cette continuité.
 
 Le ton peut nuancer la réponse suivante si le sujet s’y prête. La joie et la curiosité peuvent orienter le choix de la prochaine expression silencieuse déjà autorisée, sans répétition immédiate. Les gestes et la bouche utilisent les commandes existantes. Aucun changement de voix, de fréquence des gestes ou de limites mécaniques.
+
+## V1.6.0-alpha.4 · Reprise du regard
+
+Après validation du ton en conversation, le suivi logique restait en TRACKING malgré la perte de la liaison série. Trois relevés sur 12 secondes montraient 1 423 commandes et une erreur de sortie. La cause de la coupure reste à établir.
+
+Companion indique désormais quand le suivi nécessite une relance. Arrêter l’écoute, dégager les mécanismes et choisir « Relancer les yeux » dans Regard. Confirmer uniquement si les yeux peuvent bouger. Le bouton réutilise la commande explicite du Brain. Une actualisation de la page ne déclenche aucun mouvement. La veille, l’entretien et l’arrêt prioritaire gardent leurs commandes dédiées.

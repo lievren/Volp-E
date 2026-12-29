@@ -116,7 +116,15 @@ ERROR_LABELS.servo_neutral_unconfirmed='Retour au neutre non confirmé. Les serv
 async function request(path,data,timeoutMs=8000){const control=new AbortController(),timer=setTimeout(()=>control.abort(),timeoutMs);
  try{const r=await fetch(path,{cache:'no-store',signal:control.signal,...(data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json',...(auth?.csrf?{'X-Volpe-CSRF':auth.csrf}:{})},body:JSON.stringify(data)})});
  let v;try{v=await r.json()}catch(e){throw Object.assign(Error('Réponse du robot illisible. Réessaie après reconnexion.'),{status:r.status,code:'invalid_response'})}if(!r.ok||v.ok===false){if(r.status===401||v.code==='csrf_expired')auth=null;const message=ERROR_LABELS[v.code]||({401:'Ce téléphone doit être associé de nouveau.',403:'Accès refusé : vérifie l’adresse utilisée et l’association du téléphone.',409:'Volp-E est déjà occupé. Arrête l’interaction en cours avant de réessayer.',429:'Trop de requêtes. Consulte les limites dans État du robot.',500:'Un service local a rencontré une erreur. Consulte État du robot.',503:'Un composant du robot est temporairement indisponible.'})[r.status]||'Commande refusée par le robot.';throw Object.assign(Error(message),{status:r.status,code:v.code||'http_'+r.status})}return v}catch(e){if(e.name==='AbortError'||e instanceof TypeError){const code=path==='/interactions/stop'?'servo_stop_unconfirmed':path==='/sleep/control'?'sleep_unconfirmed':path==='/servos/control'?(data?.action==='neutral'?'servo_neutral_unconfirmed':'servo_stop_unconfirmed'):null;if(code)throw Object.assign(Error(ERROR_LABELS[code]),{code})}if(e.name==='AbortError')throw Object.assign(Error('Le robot n’a pas répondu à temps. Vérifie son état avant de renvoyer une commande.'),{code:'timeout'});if(e instanceof TypeError)throw Object.assign(Error('Le robot est injoignable à cette adresse. Vérifie le réseau et son adresse IP.'),{code:'network'});throw e}finally{clearTimeout(timer)}}
-function buttons(){const h=last?.health,connected=online&&auth?.authenticated;$('start').disabled=pending||!connected||last?.power?.active||last?.servos?.active||last?.sleep?.active||!h?.cloud_configured||last?.session.active||h?.listening.microphone_enabled||h?.state!=='idle'||h?.listening.output_busy||last?.usage.blocked;$('duration').disabled=pending||!!last?.session.active;$('stop').disabled=!auth?.authenticated;$('emergency').disabled=!auth?.authenticated;$('interrupt').disabled=!connected;$('tracking').disabled=pending||!connected||last?.power?.active||last?.servos?.active||last?.sleep?.active||(!last?.gaze.simulation&&!last?.gaze.hardware_compatible);$('attention').hidden=!last?.session.active||last?.session.attention_confirmed;servoButtons();sleepButton();syncHome()}
+function eyesOffline(s){
+ return !!s && !s.gaze.simulation && (s.eyes?.connection==='disconnected'||s.eyes?.mode==='STOP'||s.gaze.last_error==='awaiting_explicit_start');
+}
+function gazeAction(s){
+ if(s.gaze.mode==='STOP')return 'Réarmer le suivi';
+ if(eyesOffline(s))return 'Relancer les yeux';
+ return s.gaze.enabled?'Désactiver le suivi':'Activer le suivi';
+}
+function buttons(){const h=last?.health,connected=online&&auth?.authenticated;$('start').disabled=pending||!connected||last?.power?.active||last?.servos?.active||last?.sleep?.active||!h?.cloud_configured||last?.session.active||h?.listening.microphone_enabled||h?.state!=='idle'||h?.listening.output_busy||last?.usage.blocked;$('duration').disabled=pending||!!last?.session.active;$('stop').disabled=!auth?.authenticated;$('emergency').disabled=!auth?.authenticated;$('interrupt').disabled=!connected;$('tracking').disabled=pending||!connected||last?.power?.active||last?.servos?.active||last?.sleep?.active||(eyesOffline(last)&&last.phase!=='IDLE')||(!last?.gaze.simulation&&!last?.gaze.hardware_compatible);$('attention').hidden=!last?.session.active||last?.session.attention_confirmed;servoButtons();sleepButton();syncHome()}
 function turnNotice(a,network,active){
  const stt=network.channels.stt||{};
  const text=network.channels.text||{};
@@ -157,7 +165,9 @@ function render(s){last=s;online=true;const h=s.health,a=h.listening,active=s.se
  $('microphone').textContent=a.microphone_enabled?'Microphone du robot ouvert':'Microphone coupé';
  $('timer').textContent=active?(s.session.mode==='continuous'?Math.floor(s.session.elapsed_seconds/60)+':'+String(Math.floor(s.session.elapsed_seconds%60)).padStart(2,'0')+' · continu':Math.ceil(s.session.remaining_seconds)+' s'):'—';
  $('brain').textContent=s.phase||h.state;$('internet').textContent=({online:'Service IA disponible',offline:'Mode local',recovering:'Reconnexion',degraded:'Service limité'})[h.network.mode]||'Vérification';
- $('eyes').textContent=s.eyes.expression||s.eyes.mode||'Non rapportée';$('gaze').textContent=s.gaze.mode==='STOP'?'Arrêt prioritaire':(s.gaze.enabled?'Activé · ':'Désactivé · ')+(s.gaze.simulation?'simulation':s.gaze.mode||'inconnu');$('tracking').textContent=s.gaze.mode==='STOP'?'Réarmer le suivi':s.gaze.enabled?'Désactiver le suivi':'Activer le suivi';
+ $('eyes').textContent=eyesOffline(s)?'Yeux à réarmer':s.eyes.expression||s.eyes.mode||'Non rapportée';
+ $('gaze').textContent=s.gaze.mode==='STOP'?'Arrêt prioritaire':eyesOffline(s)?'Suivi interrompu · relance requise':(s.gaze.enabled?'Activé · ':'Désactivé · ')+(s.gaze.simulation?'simulation':s.gaze.mode||'inconnu');
+ $('tracking').textContent=gazeAction(s);
  $('pairing').hidden=auth?.required||!s.pairing_available;
  let text='Prêt pour une nouvelle conversation.';
  if(s.servos?.active)text='Mode entretien actif : quitte-le dans Commandes servos pour reprendre la conversation.';
@@ -195,7 +205,11 @@ $('stop').onclick=()=>command('/conversation/stop',{},true);
 $('emergency').onclick=()=>command('/interactions/stop',{},true);
 $('interrupt').onclick=()=>command('/conversation/interrupt',{},true);
 $('attention').onclick=()=>command('/conversation/attention',{});
-$('tracking').onclick=()=>command('/companion/gaze',{enabled:last.gaze.mode==='STOP'||!last.gaze.enabled});
+$('tracking').onclick=()=>{
+ const restart=eyesOffline(last)||last.gaze.mode==='STOP';
+ if(restart&&!confirm('Les yeux peuvent bouger immédiatement. Les mécanismes sont-ils dégagés ?'))return;
+ return command('/companion/gaze',{enabled:restart||!last.gaze.enabled});
+};
 $('pair').onclick=()=>command('/mobile/pairing',{});
 $('recovery').onclick=()=>command('/mobile/recovery',{});
 $('login').onsubmit=async e=>{e.preventDefault();try{await request('/auth/pair',{code:$('code').value});$('code').value='';auth=null;await refresh()}catch(err){$('message').textContent='Code incorrect, expiré ou trop de tentatives.'}};
