@@ -2,6 +2,8 @@
 import json
 import logging
 import os
+import re
+from .memory_dialogue import project_id, project_label
 import tempfile
 import secrets
 import time
@@ -120,7 +122,26 @@ class Companion:
             if type(data['offset']) is not int or not 0 <= data['offset'] <= 5000:
                 raise ValueError('invalid offset')
             items = core.memory.list(limit=6, offset=data['offset'])
-            return {'more': len(items)>5, 'notes': [dict(id=i.id, text=i.text, kind=i.kind, version=i.updated_at) for i in items[:5]]}
+            notes = []
+            routes = core.memory.project_aliases()
+            groups = {}
+            if any(i.kind == 'project' for i in items[:5]):
+                for offset in range(0, core.memory.max_items, 100):
+                    rows = core.memory.list(kind='project',subject='user',limit=100,offset=offset)
+                    for row in rows:
+                        if row.key:
+                            name = project_id(project_label(row.text) or row.key)
+                            groups.setdefault(name, []).append(row.id)
+                    if len(rows)<100:
+                        break
+            for i in items[:5]:
+                note = dict(id=i.id, text=i.text, kind=i.kind, version=i.updated_at)
+                if i.kind=='project' and i.subject=='user' and i.key:
+                    name = project_id(project_label(i.text) or i.key)
+                    note.update(matches=len(groups.get(name, [])), primary=routes.get(name)==i.id,
+                                aliases=sorted(k for k,v in routes.items() if v==i.id and k!=name))
+                notes.append(note)
+            return {'more': len(items)>5, 'notes': notes}
         if not core.servos.action_lock.acquire(False):
             raise BusyError()
         try:
@@ -149,6 +170,27 @@ class Companion:
                     if core.mouth:
                         core.mouth.set_state(name.lower(), duration=1.6)
                     return {'simulated': core.eyes.status == 'simulated'}
+                if action == 'route_project' and set(data)=={'action','id','version','aliases','primary','confirm'}:
+                    aliases = data['aliases']
+                    if (data['confirm'] is not True or type(data['primary']) is not bool
+                            or not isinstance(aliases,list) or len(aliases)>6
+                            or any(not isinstance(a,str) or not re.fullmatch(r'[\w -]{1,60}',a)
+                                   or not project_id(a) for a in aliases)):
+                        raise ValueError('invalid aliases')
+                    mem = core.memory
+                    with mem._lock:
+                        row = mem.get(data['id'])
+                        if not row or row.updated_at != data['version']:
+                            return {'conflict':True}
+                        name = project_id(project_label(row.text) or row.key or '')
+                        if not name:
+                            raise ValueError('invalid name')
+                        names = {project_id(a) for a in aliases} - {name}
+                        if data['primary']:
+                            names.add(name)
+                        mem.route_project(row.id, names)
+                        core.memory_dialogue.clear()
+                        return {'changed':True}
                 if action in ('edit', 'delete') and set(data) == {'action','id','version',
                                                                   'text' if action == 'edit' else 'confirm'}:
                     mem = core.memory

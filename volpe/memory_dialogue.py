@@ -67,6 +67,11 @@ def project_id(name):
 def resolve_project(memory, name):
     """A corrected display name and the original key identify the same row."""
     target = project_id(name)
+    preferred = memory.project_aliases().get(target)
+    if preferred is not None:
+        row = memory.get(preferred)
+        if row and row.kind == "project" and row.subject == "user" and row.key:
+            return row
     found = None
     for offset in range(0, memory.max_items, 100):
         rows = memory.list(kind="project", subject="user", limit=100, offset=offset)
@@ -256,7 +261,7 @@ class MemoryDialogue:
         try:
             write = self.memory.set_project if note.kind == "project" else self.memory.set_preference
             if note.kind == "project":
-                current = (self.memory.get(note.revision[0]) if note.recalled
+                current = (self.memory.get(note.revision[0]) if note.recalled or note.revision
                            else resolve_project(self.memory, project_label(note.value) or note.key))
                 revision = (current.id, current.updated_at, current.text) if current else ()
                 if revision != note.revision:

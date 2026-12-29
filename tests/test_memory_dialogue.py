@@ -218,6 +218,39 @@ class DialogueTests(unittest.TestCase):
         self.assertIn("changé", self.chat("Oui, je confirme")["text"])
         self.assertFalse(self.memory.facts())
 
+    def test_paired_primary_and_alias_do_not_merge_history(self):
+        a = self.memory.set_project("estar", "Mon projet ISTAR est au montage")
+        b = self.memory.set_project("istar", "Mon projet ISTAR est en impression")
+        control = self.core.companion.handle
+        listing = dict(action="list",offset=0)
+        self.assertEqual([n["matches"] for n in control(listing)["notes"]], [2,2])
+        command = dict(action="route_project", id=a.id, version=a.updated_at,
+                       aliases=["eStar", "Histar"], primary=True, confirm=True)
+        for invalid in (dict(confirm=False),dict(aliases=[" "]),dict(aliases=["a"]*7)):
+            with self.assertRaises(ValueError):
+                control({**command, **invalid})
+        self.assertTrue(control(dict(command,version=-1))["conflict"])
+        self.assertFalse(self.memory.project_aliases())
+        control(command)
+        self.assertEqual(self.memory.get(b.id),b)
+        self.assertEqual(self.memory.get(a.id),a)
+        self.assertEqual(sum(n["primary"] for n in control(listing)["notes"]),1)
+        other = MemoryManager(self.path)
+        self.addCleanup(other.close)
+        self.assertEqual(other.project_aliases()["istar"],a.id)
+        for name in ("ISTAR","Histar","eStar"):
+            self.assertIn("montage", self.chat(f"Où en est mon projet {name} ?")["text"])
+            self.assertEqual([r["text"] for r in self.memory.context(name)], [a.text])
+        self.chat("Mon projet Histar est en test")
+        self.chat("Non")
+        self.assertEqual(self.memory.get(a.id),a)
+        self.chat("Mon projet Histar est en test")
+        self.chat("Oui, je confirme")
+        self.assertEqual(self.memory.get(a.id).text,"Mon projet ISTAR est en test")
+        self.assertEqual(self.memory.get(b.id),b)
+        self.memory.delete(a.id)
+        self.assertFalse(other.project_aliases())
+
     def test_collision_and_deleted_offer(self):
         first = self.memory.set_project("a-b", "Mon projet A-B est prêt")
         second = self.memory.set_project("ab", "Mon projet AB est terminé")

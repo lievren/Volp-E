@@ -129,6 +129,32 @@ async function notes(at){
    const label=el('label',({preference:'Préférence',project:'Projet',explicit:'Information',event:'Événement',conversation:'Résumé'})[item.kind]||'Souvenir');
    text.value=item.text;text.rows=3;text.maxLength=2000;label.append(text);
    row.append(label,edit,remove);$('entries').append(row);
+   if(Array.isArray(item.aliases)){
+    if(item.matches>1)row.append(el('p',item.matches+' fiches portent ce nom. Aucune fusion automatique.'));
+    if(item.primary)row.append(el('strong','Fiche de référence'));
+    const box=el('details',''), primary=el('input',''), aliases=el('input','');
+    primary.type='checkbox';primary.checked=item.primary;
+    const check=el('label',' Utiliser cette fiche pour ce nom');check.prepend(primary);
+    aliases.type='text';aliases.value=item.aliases.join(', ');aliases.placeholder='Ex. eStar, Histar';
+    const names=el('label','Autres noms entendus, séparés par des virgules (6 maximum)');
+    names.append(aliases);
+    const apply=el('button','Appliquer les noms');
+    box.append(el('summary','Noms et fiche de référence'),check,names,apply);row.append(box);
+    apply.onclick=async()=>{
+     if(seq!==noteSeq)return;
+     if(text.value!==item.text){say('Enregistre le texte avant de régler les noms.');return}
+     const list=aliases.value.split(',').map(v=>v.trim()).filter(Boolean);
+     if(list.length>6){say('Six autres noms au maximum.');return}
+     if(!confirm('Modifier les noms associés à cette fiche ? Un nom déjà attribué sera réaffecté. Les autres souvenirs seront conservés.'))return;
+     apply.disabled=true;
+     try{
+      const r=await pref('route_project',{id:item.id,version:item.version,aliases:list,primary:primary.checked,confirm:true});
+      if(seq!==noteSeq)return;
+      say(r.conflict?'Fiche modifiée. Vérifie les noms.':'Noms mis à jour.');
+      await notes(at);
+     }catch(err){say(err.message)}finally{apply.disabled=false}
+    };
+   }
    async function change(del){
     if(seq!==noteSeq)return;
     if(del&&!confirm('Supprimer définitivement ce souvenir du robot ?'))return;
