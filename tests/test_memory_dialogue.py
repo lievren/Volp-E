@@ -28,7 +28,7 @@ class DialogueTests(unittest.TestCase):
         self.core.memory_dialogue.clock = lambda: self.now
 
     def test_offer_confirmation_local_recall_restart(self):
-        self.assertIn("retiens", self.chat("Ma couleur préférée est le bleu.")["text"])
+        self.assertIn("oui, je confirme", self.chat("Ma couleur préférée est le bleu.")["text"])
         self.assertFalse(self.memory.facts())
         self.chat("Oui")
         self.assertFalse(self.memory.facts())
@@ -67,6 +67,69 @@ class DialogueTests(unittest.TestCase):
         self.assertEqual(self.memory.by_key("project", "atlas").id, first.id)
         self.assertIn("terminé", self.chat("Où en est mon projet Atlas ?")["text"])
         self.assertEqual(len(self.memory.facts()), 1)
+
+    def test_voice_confirmation_visible_in_companion(self):
+        with patch.object(self.core.audio, "speak", return_value="spoken") as speak:
+            for i, reply in enumerate(("Oui, retiens ça.", "Oui. Retiens ça !",
+                                       "Oui… retient sa.", "Oui, je confirme.")):
+                project = f"Mon projet Orion{i} en est au montage"
+                self.assertTrue(self.core._audio_turn(project))
+                self.assertTrue(self.core._audio_turn(reply))
+                self.assertIn("noté", speak.call_args.args[0])
+                rows = self.core.companion.handle({"action": "list", "offset": 0})["notes"]
+                self.assertIn(project, [row["text"] for row in rows])
+            self.assertEqual(self.core.provider.cloud.calls, 0)
+
+    def test_ambiguous_confirmation_and_failed_write(self):
+        self.chat("Mon projet Orion est prêt")
+        self.chat("Oui, retiens ça ?")
+        self.assertFalse(self.memory.facts())
+        with patch.object(self.memory, "set_project"):
+            self.assertIn("pas pu vérifier", self.chat("Oui, retiens ça.")["text"])
+        self.chat("Mon projet Orion est prêt")
+        self.chat("Oui, retiens ça. Non, finalement.")
+        self.assertFalse(self.memory.facts())
+
+    def test_clipped_voice_and_retry(self):
+        with patch.object(self.core.audio, "speak", return_value="spoken"):
+            for i, reply in enumerate(("Je confirme.", "Oui, je confirme ?", "Oui, je confie.")):
+                self.core._audio_turn(f"Mon projet S{i} est prêt")
+                self.core._audio_turn(reply)
+                if i:
+                    self.assertEqual(len(self.memory.facts()), i)
+                    self.core._audio_turn("Enregistre ce souvenir.")
+                self.assertEqual(len(self.memory.facts()), i + 1)
+            self.assertEqual(self.core.provider.cloud.calls, 0)
+
+    def test_retry_does_not_override_no_or_repeat_forever(self):
+        for reply in ("Je ne confirme pas", "Oui mais non", "Non merci", "Oui ?"):
+            self.chat("Mon projet Orion est prêt")
+            self.chat("Oui ?")
+            self.chat(reply)
+            self.chat("Enregistre ce souvenir")
+            self.assertFalse(self.memory.facts())
+
+    def test_probe_and_memory_request(self):
+        control = self.core.companion.handle
+        ticket = control({"action":"probe_start"})
+        with patch.object(self.core.audio, "speak", return_value="spoken"):
+            self.core._audio_turn("Peux-tu enregistrer ce souvenir ?")
+            self.core._audio_turn("Mon projet Orion, en est à la conception du châssis.")
+            self.core._audio_turn("Oui, je confirme.")
+        with self.assertRaises(ValueError):
+            control({"action":"probe_read","token":"wrong"})
+        query = {"action":"probe_read", **ticket}
+        rows = control(query)["rows"]
+        self.assertEqual([r["source"] for r in rows], ["memory"] * 3)
+        self.assertEqual(len(self.memory.facts()), 1)
+        with self.assertRaises(ValueError):
+            control(query)
+
+    def test_false_cloud_claim(self):
+        from volpe.memory_dialogue import unverified_claim
+        self.assertTrue(unverified_claim("Le Brain local a enregistré ton souvenir."))
+        self.assertTrue(unverified_claim("Je l’ai bien enregistré."))
+        self.assertFalse(unverified_claim("Pour enregistrer un fichier, clique ici."))
 
     def test_voice_failure_never_arms_confirmation(self):
         with patch.object(self.core.audio, "speak", return_value="error"):

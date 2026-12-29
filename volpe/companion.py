@@ -3,6 +3,8 @@ import json
 import logging
 import os
 import tempfile
+import secrets
+import time
 import threading
 from dataclasses import replace
 from pathlib import Path
@@ -21,6 +23,7 @@ EXPRESSIONS = ('HAPPY', 'SURPRISED', 'TIRED', 'CURIOUS')
 class Companion:
     def __init__(self, core):
         self.core = core
+        self.probe = None
         self.lock = threading.RLock()
         self.path = Path(str(core.memory.path) + '.companion.json')
         self.base = core.gaze.settings
@@ -78,12 +81,39 @@ class Companion:
             ('emotion', (' Garde un ton posé et choisis NONE.', '', ' Varie les intonations du texte et les expressions adaptées.')),
         ))
 
+    def clear_probe(self, token):
+        with self.lock:
+            if self.probe and self.probe[0] == token:
+                self.probe = None
+
+    def probe_turn(self, text, source):
+        with self.lock:
+            if self.probe and time.monotonic() < self.probe[1] and len(self.probe[2]) < 3:
+                self.probe[2].append(dict(text=text[:240], source=source))
+
     def handle(self, data):
         from .core import BusyError
         if not isinstance(data, dict):
             raise ValueError('invalid action')
         action = data.get('action')
         core = self.core
+        if data == {'action': 'probe_start'}:
+            with self.lock:
+                if self.probe or core.voice_session.snapshot()['active']:
+                    raise BusyError()
+                token = secrets.token_hex(16)
+                self.probe = (token, time.monotonic() + 90, [])
+                timer = threading.Timer(90, self.clear_probe, (token,))
+                timer.daemon = True
+                timer.start()
+                return {'token': token}
+        if action == 'probe_read' and set(data) == {'action','token'}:
+            with self.lock:
+                if not self.probe or self.probe[0] != data['token'] or time.monotonic() >= self.probe[1]:
+                    raise ValueError('expired')
+                rows = self.probe[2]
+                self.probe = None
+                return {'rows': rows}
         if data == {'action': 'read'}:
             return {'values': self.snapshot()}
         if action == 'list' and set(data) == {'action', 'offset'}:

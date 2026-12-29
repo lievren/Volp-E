@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass
 from .ai import provider_from_config
 from .ai_types import TurnCancelled
 from .ai_personality import VOLPE_PERSONALITY
-from .memory_dialogue import MemoryDialogue
+from .memory_dialogue import MemoryDialogue, unverified_claim
 from .audio import AudioManager
 from .audio_interaction import ListeningContext
 from .behavior import BehaviorEngine
@@ -391,7 +391,8 @@ class BrainCore:
     def _audio_turn(self, text):
         generation = self.voice_session.snapshot()['generation']
         try:
-            self.chat(text, speak=True, voice_generation=generation)
+            result = self.chat(text, speak=True, voice_generation=generation)
+            self.companion.probe_turn(text, result["source"])
             self.voice_session.accepted_turn(generation)
             return True
         except BusyError:
@@ -523,6 +524,10 @@ class BrainCore:
                 source = self.provider.mode
                 if speech is not None:
                     remaining = speech.finish(answer, source)
+                if source == "cloud" and unverified_claim(answer):
+                    answer = "Je ne peux pas confirmer cet enregistrement. Vérifie la mémoire dans Companion."
+                    source = "memory"
+                    remaining = answer
             self.performance.provider(source)
             if cancelled.is_set():
                 raise TurnCancelled("turn_interrupted")

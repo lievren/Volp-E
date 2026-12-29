@@ -71,7 +71,9 @@ EXTRA = panel('personality', """<h1>Personnalité</h1><p>Choisis le ton des rép
 <div id="trackingBox"></div><div id="axes"></div>""") + panel('notes', """
 <h1>Mémoire</h1><p>Les souvenirs sont partagés sur le robot. Les modifier ou les supprimer efface aussi le contexte court du dialogue. Les sauvegardes précédentes restent intactes.</p>
 <button id="reveal" class="primary">Afficher les souvenirs</button><div id="entries"></div>
-<div class="controls" id="pages" hidden><button id="previous">Précédents</button><button id="next">Suivants</button></div>""") + panel('faces', f"""
+<div class="controls" id="pages" hidden><button id="previous">Précédents</button><button id="next">Suivants</button></div>
+<h2>Diagnostic vocal</h2><p>Les trois prochaines phrases traitées restent en mémoire vive pendant 90 secondes au maximum pour ce diagnostic. Utilise des phrases fictives. L’écoute se lance séparément.</p>
+<button id="probe">Préparer le diagnostic</button><div id="heard"></div>""") + panel('faces', f"""
 <h1>Expressions</h1><p>Choisis une expression pour la prévisualiser ici. Seul le bouton d’envoi déclenche le robot.</p>
 <div id="preview">{FOX.replace('shell','faceShell').replace('visor','faceVisor').replace('half','faceHalf')}</div><div id="emotions"></div>
 <label class="confirmation"><input id="clearEyes" type="checkbox"> Les mécanismes sont dégagés</label>

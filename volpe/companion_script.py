@@ -56,7 +56,27 @@ function openPanel(name){
  if(group)loadPrefs(group);
  window.scrollTo(0,0);syncHome();
 }
+let probeToken='', probeTimer;
+$('probe').onclick=async()=>{
+ const b=$('probe'), out=$('heard');b.disabled=true;out.replaceChildren();
+ try{
+  if(!probeToken){
+   probeToken=(await pref('probe_start')).token;
+   b.textContent='Lire les transcriptions';
+   say('Diagnostic prêt. Lance la conversation puis reviens ici sous 90 secondes.');
+   clearTimeout(probeTimer);
+   probeTimer=setTimeout(()=>{probeToken='';b.textContent='Préparer le diagnostic';out.replaceChildren()},90000);
+  }else{
+   const seq=noteSeq, data=await pref('probe_read',{token:probeToken});
+   probeToken='';b.textContent='Préparer le diagnostic';
+   if(seq!==noteSeq||document.hidden||selectedTab!=='notes'||!auth?.authenticated)return;
+   if(!data.rows.length)out.textContent='Aucune phrase traitée.';
+   for(const row of data.rows)out.append(el('p',JSON.stringify(row.text)+' · '+row.source));
+  }
+ }catch(e){say(e.message)}finally{b.disabled=false}
+};
 function clearNotes(){
+ $('heard').replaceChildren();
  noteSeq++;$('entries').replaceChildren();$('pages').hidden=true;$('reveal').textContent='Afficher les souvenirs';
 }
 let noticeTimer;

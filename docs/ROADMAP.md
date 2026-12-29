@@ -1,8 +1,12 @@
-# Volp-E · Feuille de route vers la v1.4.0
+# Volp-E · Feuille de route
 
-[Version stable v1.3.0](https://github.com/lievren/Volp-E/releases/tag/v1.3.0) · [Guide du robot](../README.md) · [Audit embarqué](SYSTEM-AUDIT.md)
+[Version stable v1.5.0](https://github.com/lievren/Volp-E/releases/tag/v1.5.0) · [Guide du robot](../README.md) · [Audit embarqué](SYSTEM-AUDIT.md)
 
-**Objectif proposé pour la v1.4.0** — Pouvoir discuter avec Volp-E pendant une longue session, comprendre immédiatement pourquoi une réponse manque et garder un regard naturel malgré les mouvements de la personne.
+## Version publiée · v1.5.0
+
+[Companion 1.5](COMPANION_V15.md) réunit le tableau de bord mobile, la gestion de la mémoire, le diagnostic vocal, les réglages de personnalité et du regard, les expressions et la maintenance.
+
+**Objectif initial de la v1.4.0** — Pouvoir discuter avec Volp-E pendant une longue session, comprendre immédiatement pourquoi une réponse manque et garder un regard naturel malgré les mouvements de la personne.
 
 Les critères ci-dessous sont des cibles de validation à discuter. Les résultats déjà observés sont indiqués séparément.
 

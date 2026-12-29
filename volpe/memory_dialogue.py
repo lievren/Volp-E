@@ -1,4 +1,5 @@
 """Short-lived French memory offers. Only the user's next turn can confirm."""
+import logging
 import re
 import sqlite3
 from dataclasses import dataclass
@@ -10,15 +11,25 @@ class Note:
     kind: str
     key: str
     value: str
+    retry: bool = False
 
 
 def phrase(text):
     return " ".join(text.replace("’", "'").split()).strip(" .!…")
 
 
+def unverified_claim(text):
+    return bool(re.search(
+        r"\b(?:brain local|(?:j'ai|je l'ai|on a|il a|a ete|c'est|bien|deja|je viens de) "
+        r"(?:(?:bien|deja|correctement|ete) )?(?:enregistr|memorise|sauvegard|retenu|note en memoire)|"
+        r"(?:enregistr|memorise|sauvegard)\w* (?:dans|en) (?:ma |la )?memoire|je m'en souviendrai)",
+        normalized(text)))
+
+
 def candidate(text):
     """Accept simple statements, never extract embedded requests or questions."""
-    text = phrase(text)
+    text = re.sub(r"^(?:volp[- ]?e|volpi)[, !]+", "", phrase(text), flags=re.I)
+    text = re.sub(r",\s+(?=en est |est )", " ", text, flags=re.I)
     if len(text) > 160 or re.search(r"[!?;:.@]", text):
         return None
     if re.search(r"\b(?:mot de passe|code secret|cle api|carte bancaire|adresse|telephone|identifiant|token|secret|oublie|ne retiens pas)\b",
@@ -52,10 +63,15 @@ def recall_key(text):
 
 
 def decision(text):
-    return " ".join(normalized(phrase(text)).replace(",", " ").replace("-", " ").split())
+    # Speech recognition can split the confirmation into two sentences.
+    return re.sub(r"[\s,.!…:;\-‐‑–—]+", " ", normalized(phrase(text)).strip('«»"“” ')).strip()
 
 
-YES = {"oui retiens ca", "oui retiens le", "oui memorise ca", "oui tu peux le retenir"}
+SCOPED = {"je confirme", "enregistre ce souvenir", "confirme l'enregistrement", "je confirme l'enregistrement",
+          "oui je confirme l'enregistrement", "oui confirme", "retiens ca", "retient ca"}
+YES = {"oui tu peux le retenir", "oui je confirme", "oui enregistre ce souvenir"}
+YES.update(f"oui {verb} {obj}" for verb in ("retiens", "retient", "memorise", "enregistre")
+           for obj in ("ca", "sa", "le"))
 NO = {"non", "non merci", "non ne retiens pas", "non ne retiens pas ca", "laisse tomber"}
 
 
@@ -74,14 +90,27 @@ class MemoryDialogue:
     def handle(self, text, scope, explicit):
         pending, self.pending = self.pending, None
         reply = decision(text)
+        if pending:
+            affirmative = reply in YES or reply in SCOPED
+            result = ("session_changed" if pending[1] != scope else
+                      "expired" if self.clock() >= pending[2] else
+                      "confirmed" if affirmative else "declined" if reply in NO else "other")
+            logging.getLogger(__name__).info("memory_offer result=%s", result)
         if pending and pending[1] == scope and self.clock() < pending[2]:
-            if reply in YES:
+            if affirmative:
                 return self.save(pending[0]), None
-            if reply in NO:
+            if reply in NO or re.match(r"^(?:non|annule|oublie ca|je refuse|je ne confirme pas)\b", reply):
                 return "D’accord, je ne garde pas cette information.", None
-            if reply in {"oui", "d'accord", "ok"}:
-                return "Pour confirmer, dis « oui, retiens ça ».", pending[0]
-        if reply in YES:
+            # One local retry for a clipped or ambiguous confirmation. Never
+            # treat a fuzzy match as consent, or keep an offer across topics.
+            if not explicit and len(reply.split()) <= 7 and re.match(
+                    r"^(?:oui|ouais|ok|d'accord|(?:je )?confirm\w*|retiens?|retient|enregistr\w*|memorise)\b", reply):
+                note = pending[0]
+                if note.retry or re.search(r"\b(?:non|pas|jamais|annule|aucun|rien|refuse|plus)\b", reply):
+                    return "Je n’ai rien enregistré.", None
+                return ("Je n’ai pas compris ton choix. Pour garder cette note, dis « enregistre ce souvenir » ou « non ».",
+                        Note(note.kind, note.key, note.value, retry=True))
+        if reply in YES or reply in {"enregistre ce souvenir", "je confirme"}:
             return "Je n’ai plus de proposition en attente. Redis-moi ce que tu veux retenir.", None
 
         if explicit:
@@ -100,6 +129,11 @@ class MemoryDialogue:
             return None, None
 
         note = candidate(text)
+        if not note and re.search(
+                r"\b(?:enregistre[rz]?|memorise[rz]?|sauvegarde[rz]?|retenir|retiens|garde[rz]?)\s+"
+                r"(?:(?:moi|bien|donc|aussi) )?(?:ce souvenir|ca\b|cela\b|cette (?:info|note)|en memoire|dans (?:ta|la) memoire)"
+                r"|\b(?:ce souvenir|cette note) (?:a ete |est )?(?:bien )?(?:enregistr|memorise|sauvegard)", reply):
+            return "Je n’ai rien enregistré. Redis-moi la phrase en commençant par mon projet ou ma couleur préférée.", None
         if not note:
             return None, None
         old = self.memory.by_key(note.kind, note.key)
@@ -108,12 +142,15 @@ class MemoryDialogue:
         if old and normalized(note.value).startswith("je travaille sur "):
             return None, None
         action = "Je mets ma note à jour" if old else "Je le retiens pour la prochaine fois"
-        return f"« {phrase(text)} ». {action} ? Dis « oui, retiens ça » ou « non ».", note
+        return f"« {phrase(text)} ». {action} ? Dis « oui, je confirme » ou « non ».", note
 
     def save(self, note):
         try:
             write = self.memory.set_project if note.kind == "project" else self.memory.set_preference
             write(note.key, note.value)
-        except (ValueError, sqlite3.IntegrityError):
+            saved = self.memory.by_key(note.kind, note.key)
+            if not saved or saved.text != note.value:
+                return "Je n’ai pas pu vérifier cette note dans ma mémoire."
+        except (ValueError, sqlite3.Error):
             return "Je n’ai pas pu enregistrer cette note. Peux-tu la préciser ?"
         return "C’est noté pour la prochaine fois."

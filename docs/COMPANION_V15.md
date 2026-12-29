@@ -29,3 +29,9 @@ Pour revenir à 1.4, restaurer les deux services précédents et actualiser la p
 3. Utiliser une note de test pour vérifier la correction puis la suppression.
 4. Mécanismes dégagés, vérifier une expression, le retour au suivi et la veille. Tester l’arrêt prioritaire et le réarmement.
 5. Lancer une session courte, vérifier l’animation du micro et la voix, puis arrêter explicitement l’écoute.
+
+## Vérifier une transcription
+
+Écoute arrêtée, ouvrir **Mémoire → Préparer le diagnostic**. Lancer ensuite une conversation avec des phrases fictives. Arrêter l’écoute et revenir dans Mémoire pour **Lire les transcriptions** sous 90 secondes, sans actualiser la page.
+
+Le diagnostic affiche au plus trois phrases traitées, limitées à 240 caractères chacune. La mention « memory » indique un traitement par le module de mémoire, y compris un refus ou une demande de précision. Pour vérifier l’écriture, utiliser **Afficher les souvenirs**. La copie du diagnostic en mémoire vive disparaît à la lecture ou à expiration. Les règles habituelles de transcription cloud et de conservation des souvenirs confirmés restent applicables.

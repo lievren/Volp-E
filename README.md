@@ -1,8 +1,8 @@
-# Volp-E · Companion v1.5.0 en développement
+# Volp-E · Companion v1.5.0
 
 **Volp-E est un robot compagnon qui suit une personne du regard, écoute et répond en français.** Ses six servomoteurs animent les yeux et les paupières. Sa bouche lumineuse accompagne les syllabes et se referme pendant les silences.
 
-[Version stable v1.4.0](https://github.com/lievren/Volp-E/releases/tag/v1.4.0) · [Utiliser l’application](#utiliser-volp-e) · [Documentation](docs/) · [Journal de bord](docs/JOURNAL.md)
+[Version stable v1.5.0](https://github.com/lievren/Volp-E/releases/tag/v1.5.0) · [Utiliser l’application](#utiliser-volp-e) · [Documentation](docs/) · [Journal de bord](docs/JOURNAL.md)
 
 <p align="center">
   <img src="assets/images/progress/2026-12-06-volpe-mechanical-eyes.jpg" alt="Prototype de Volp-E avec ses deux yeux mécaniques, sa caméra et son sourire bleu sur écran HDMI" width="380">
@@ -10,9 +10,11 @@
 
 Le **Raspberry Pi 3A+ de 512 Mo** exécute le Brain, pilote les expressions et héberge l’application Companion. Le PC peut rester éteint. La conversation complète utilise Internet pour la transcription et la génération des réponses. La voix, la bouche et le suivi visuel fonctionnent sur le robot.
 
-## Companion 1.5
+## Nouveautés de la v1.5.0
 
 Le [guide de la nouvelle interface](docs/COMPANION_V15.md) présente les sept rubriques. Sur mobile, ouvre **Plus** pour accéder à Personnalité, Expressions et Maintenance. La mémoire partagée est consultable depuis les appareils associés. Les réglages du regard restent indépendants de la calibration mécanique.
+
+Volp-E vérifie les notes après écriture et peut redemander confirmation. Dans **Mémoire**, le diagnostic vocal facultatif permet de comparer la transcription aux mots prononcés. **Conversation** permet de régler le volume pendant le dialogue. Les quatre expressions peuvent être prévisualisées avant leur envoi.
 
 ## Utiliser Volp-E
 

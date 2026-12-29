@@ -135,6 +135,9 @@ class EarlySpeech:
     def start(self, first):
         if self.cancelled.is_set():
             raise TurnCancelled("turn_interrupted")
+        from .memory_dialogue import unverified_claim
+        if unverified_claim(first):
+            return
         self.first = first
         self.performance.mark("first_sentence")
         context = contextvars.copy_context()
