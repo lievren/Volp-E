@@ -50,6 +50,8 @@ class GazeRuntime:
         self._simulated_sent = 0
         self._last_latency = None
         self.speech_active = lambda: False
+        self.motion_reserved = lambda: False
+        self.on_idle_face = None
 
     def _hardware_compatible(self):
         return (self.eyes.firmware_version in {'0.5','0.6','0.7','0.8','0.9','0.10','0.11','0.12','0.13','0.14'}
@@ -76,6 +78,8 @@ class GazeRuntime:
                     self.tracker.speaker.errors += 1
             try:
                 self.tick()
+                if self.on_idle_face:
+                    self.on_idle_face()
             except Exception as exc:
                 LOGGER.warning('gaze_tick_failed reason=%s', type(exc).__name__)
             self._stop.wait(.05)
@@ -172,6 +176,11 @@ class GazeRuntime:
     def tick(self):
         now = self.clock()
         with self._lock:
+            # Sleep, maintenance and shutdown own the controller. On release
+            # negotiate again instead of refreshing the pre-sleep position.
+            if self.motion_reserved():
+                self._owns = self._caps = self._listening_hold = False
+                return
             t = self.tracker
             if not self.simulation and (not self.settings.hardware_authorized or not self._hardware_compatible()):
                 self._last_error = 'hardware_not_authorized_or_unsupported'
@@ -217,7 +226,8 @@ class GazeRuntime:
             self._next_wire = now+1/self.settings.command_hz
         def guard():
             with self._lock:
-                return (not self._stop.is_set() and self.tracker.epoch == epoch
+                return (not self._stop.is_set() and not self.motion_reserved()
+                        and self.tracker.epoch == epoch
                         and self.tracker.mode() == mode and self.tracker.resource_ok
                         and self.clock()-now <= 1/self.settings.command_hz)
         try:

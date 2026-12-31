@@ -536,3 +536,9 @@ Interface **Talk Control** avec conversation vocale, chat texte et historique de
   sommeil/réveil confirmés par protocole, zéro commande de suivi pendant le maintien.
 * Robot laissé éveillé, hors maintenance, suivi normal et application disponibles.
   Observation visuelle finale de l'opérateur en attente. Rapport : `SLEEP_MODE.md`.
+
+## Volp-E v1.6.0 · Mémoire, expressions et suivi
+
+Les [notes de version](RELEASE_V16.md) regroupent les évolutions depuis la v1.5.0. La validation couvre 554 tests locaux dont 26 ignorés et 121 tests réussis sur le Raspberry avec la candidate. Le test de reconnexion de Companion a été ajouté après les essais d’endurance. Le code exécuté par le robot reste celui de la RC1.
+
+La [feuille de route](ROADMAP.md) conserve le matériel actuel de Volp-E et prévoit l’autonomie sur batterie.

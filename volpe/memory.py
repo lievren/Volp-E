@@ -83,6 +83,9 @@ class MemoryManager:
                 self._db.execute('CREATE TABLE IF NOT EXISTS facts ' + schema)
             self._db.execute('CREATE UNIQUE INDEX IF NOT EXISTS memory_keys ON facts(subject,kind,key) WHERE key IS NOT NULL')
             self._db.execute('CREATE INDEX IF NOT EXISTS memory_expiry ON facts(expires_at)')
+            self._db.execute('CREATE TABLE IF NOT EXISTS project_aliases (name TEXT PRIMARY KEY, fact_id INTEGER NOT NULL)')
+            self._db.execute('''CREATE TRIGGER IF NOT EXISTS remove_project_aliases AFTER DELETE ON facts
+                WHEN OLD.kind='project' BEGIN DELETE FROM project_aliases WHERE fact_id=OLD.id; END''')
             self._db.execute('PRAGMA user_version=1')
 
     @staticmethod
@@ -105,11 +108,10 @@ class MemoryManager:
         return now + days * 86400 if days else None
 
     def _purge(self):
-        before = self._db.total_changes
-        self._db.execute('DELETE FROM facts WHERE expires_at IS NOT NULL AND expires_at<=?', (self.clock(),))
-        self._db.execute('''DELETE FROM facts WHERE id NOT IN
+        expired = self._db.execute('DELETE FROM facts WHERE expires_at IS NOT NULL AND expires_at<=?', (self.clock(),))
+        excess = self._db.execute('''DELETE FROM facts WHERE id NOT IN
             (SELECT id FROM facts ORDER BY updated_at DESC,id DESC LIMIT ?)''', (self.max_items,))
-        return self._db.total_changes - before
+        return expired.rowcount + excess.rowcount
 
     def purge(self):
         with self._lock, self._db:
@@ -253,13 +255,40 @@ class MemoryManager:
             return [{'text': text, 'subject': subject} for text, subject in
                     self._db.execute('SELECT text,subject FROM facts ORDER BY id LIMIT ?', (self.max_items,))]
 
-    def context(self, query=None):
+    def project_aliases(self):
+        with self._lock:
+            return dict(self._db.execute('SELECT name,fact_id FROM project_aliases'))
+
+    def route_project(self, entry_id, names):
+        """Explicit mapping only. Never merge or delete a fact."""
+        self._id(entry_id)
+        with self._lock, self._db:
+            self._purge()
+            entry = self._get(entry_id)
+            if not entry or entry.kind != 'project' or entry.subject != 'user' or not entry.key:
+                raise ValueError('invalid project')
+            self._db.execute('DELETE FROM project_aliases WHERE fact_id=?', (entry_id,))
+            for name in names:
+                self._db.execute('INSERT OR REPLACE INTO project_aliases VALUES (?,?)', (name,entry_id))
+            self._clear_history()
+
+    def context(self, query=None, *, previous=""):
         entries = self.list(limit=self.settings.context_items if query is None else 100)
         if query is not None:
             terms = _terms(query)
+            # Only inherit a topic for an actual follow-up, not a new question.
+            if previous and re.match(r"^(?:et (?:ensuite|après|maintenant|pour ça)|ensuite|et là|comment continuer|quelle est la suite)\b",
+                                     query.strip().casefold()):
+                terms |= _terms(previous)
+            from .memory_dialogue import project_id, project_label
+            routes = self.project_aliases()
+            if routes:
+                entries = [e for e in entries if e.kind != 'project' or e.subject != 'user'
+                           or routes.get(project_id(project_label(e.text) or e.key or ''), e.id) == e.id]
             # Prefer matching keys, then matching words. Preserve recency on ties.
             def score(entry):
-                return 3 * len(terms & _terms(entry.key or "")) + len(terms & _terms(entry.text))
+                alias = any(routes.get(t) == entry.id for t in terms)
+                return 5 * alias + 3 * len(terms & _terms(entry.key or "")) + len(terms & _terms(entry.text))
             ranked = [(score(entry), entry) for entry in entries]
             ranked.sort(key=lambda pair: pair[0], reverse=True)
             entries = [entry for weight, entry in ranked

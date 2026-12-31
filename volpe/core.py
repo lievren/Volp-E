@@ -125,6 +125,10 @@ class BrainCore:
         core.gaze = GazeRuntime(core.eyes, config.gaze)
         from .companion import Companion
         core.companion = Companion(core)
+        core.gaze.on_idle_face = core.companion.idle_face
+        core.gaze.motion_reserved = lambda: (
+            core.sleep_mode.active or core.servos.active or core.power.active
+        )
         core.gaze.speech_active = core.audio.array_speech_active
         if core.servos.active or core.sleep_mode.active or core.power.active:core.gaze.control(enabled=False,mode='MANUAL')
         core.eyes.set_intent_observer(core._eyes_intent)
@@ -167,6 +171,7 @@ class BrainCore:
         from .respeaker import present
         use_array = self.audio.settings.prefer_respeaker and not self.eyes.simulate and present()
         self.audio.select_array(self.gaze.recent_motion if use_array else None)
+        self.gaze.tracker.glances.listening = True
         if self.audio.servo_motion:
             return
         self.gaze.set_interaction(True)
@@ -196,6 +201,8 @@ class BrainCore:
         self.memory_dialogue.clear()
         self.behavior.end_interaction()  # Balance the session's own nested lease.
         if self.gaze is not None:
+            self.gaze.tracker.glances.listening = False
+            self.gaze.tracker.glances.thinking = None
             self.gaze.set_interaction(self._conversation.locked())
 
     def start_gaze(self):
@@ -211,6 +218,8 @@ class BrainCore:
                 self.performance.expect_mouth(self.mouth.snapshot()["seq"])
 
     def _set_state(self, state):
+        if state != 'thinking' and self.gaze is not None:
+            self.gaze.tracker.glances.thinking = None
         self.state = state
         if self.mouth is not None:
             self.mouth.set_state(self._mouth_state())
@@ -286,6 +295,8 @@ class BrainCore:
         with self._interrupt_lock:
             active = self._conversation.locked()
             self._turn_cancel.set()
+            if self.gaze is not None:
+                self.gaze.tracker.glances.thinking = None
             self.memory_dialogue.clear()
             self.behavior.suspend_for_user()
             self.audio.interrupt_output()
@@ -391,8 +402,7 @@ class BrainCore:
     def _audio_turn(self, text):
         generation = self.voice_session.snapshot()['generation']
         try:
-            result = self.chat(text, speak=True, voice_generation=generation)
-            self.companion.probe_turn(text, result["source"])
+            self.chat(text, speak=True, voice_generation=generation)
             self.voice_session.accepted_turn(generation)
             return True
         except BusyError:
@@ -477,7 +487,12 @@ class BrainCore:
             cancelled = self._turn_cancel = threading.Event()
             self.behavior.begin_interaction()
             if self.gaze is not None:
-                self.gaze.set_interaction(True)
+                gestures = self.gaze.tracker.glances
+                reflect = bool(voice_generation is not None and speak and gestures.level
+                               and gestures.listening and self.audio.servo_motion
+                               and self.gaze.tracker.mode() == 'TRACKING')
+                gestures.thinking = self.clock() if reflect else None
+                self.gaze.set_interaction(not reflect)
         started = self.clock()
         trace=self.performance.begin("text");outcome="failed"
         self.provider.cancel_event = cancelled
@@ -503,7 +518,7 @@ class BrainCore:
                 self.performance.mark("memory_start")
                 history = self.memory.messages()
                 previous = next((m["content"] for m in reversed(history) if m["role"] == "user"), "")
-                memories = self.memory.context(text + " " + previous)
+                memories = self.memory.context(text, previous=previous)
                 self.performance.mark("memory_end")
                 messages.append({"role": "system", "content": "Souvenirs: " + json.dumps(memories, ensure_ascii=False)})
                 messages.extend(history)
@@ -532,11 +547,14 @@ class BrainCore:
             if cancelled.is_set():
                 raise TurnCancelled("turn_interrupted")
             expression = self.provider.last_expression if source in {"cloud", "fake"} else None
+            if speak and hasattr(self, "companion") and not self.companion.values.get("emotion", 1):
+                expression = None
             if expression:
                 self.behavior.note_expression(expression)
                 if self.mouth is not None and expression in {"HAPPY", "CURIOUS", "SURPRISED", "TIRED"}:
                     self.mouth.set_state(expression.lower())
-            if expression and self._expressions_enabled:
+            if expression and (self._expressions_enabled or (
+                    speak and hasattr(self, "companion") and self.companion.response_allowed(expression))):
                 try:
                     self.behavior.apply_expression_intent(expression, self.eyes, cancelled)
                     if self.gaze is not None:
@@ -568,8 +586,15 @@ class BrainCore:
                             self.memory_dialogue.offer(proposal, scope)
             else:
                 self.memory.record_turn(text, answer)
+            if speak and hasattr(self, "companion"):
+                self.companion.note_mood(expression if audio_status == "spoken" else None)
             logging.getLogger(__name__).info("chat_completed source=%s audio=%s elapsed_ms=%d", source, audio_status, (self.clock() - started) * 1000)
             outcome="completed"
+            if voice_generation is not None and hasattr(self, "companion"):
+                detail = self.memory_dialogue.diagnostic
+                if proposal and audio_status != "spoken":
+                    detail = "proposition non lue"
+                self.companion.probe_turn(text, source, detail)
             return asdict(ChatResult(answer, source, audio_status))
         except TurnCancelled:
             outcome="cancelled";raise

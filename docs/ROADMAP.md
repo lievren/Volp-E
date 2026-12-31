@@ -1,8 +1,22 @@
 # Volp-E · Feuille de route
 
-[Version stable v1.5.0](https://github.com/lievren/Volp-E/releases/tag/v1.5.0) · [Guide du robot](../README.md) · [Audit embarqué](SYSTEM-AUDIT.md)
+[Version stable v1.6.0](https://github.com/lievren/Volp-E/releases/tag/v1.6.0) · [Guide du robot](../README.md) · [Audit embarqué](SYSTEM-AUDIT.md)
 
-## Version publiée · v1.5.0
+## Version publiée · v1.6.0
+
+La [v1.6.0](RELEASE_V16.md) apporte la mémoire contextuelle des projets, les expressions spontanées, la continuité du ton et la reprise manuelle du suivi.
+
+## Prochaine étape · Autonomie sur batterie
+
+Volp-E conserve son Raspberry Pi 3A+, ses périphériques et son architecture logicielle. La prochaine évolution prévue est l’intégration de la batterie. Elle ne fait pas partie de la v1.6.0.
+
+- Identifier les caractéristiques de la batterie et mesurer la consommation au repos, en conversation et pendant les mouvements des yeux.
+- Valider l’alimentation simultanée du Pi, du hub USB, de l’audio et des servos. Surveiller les sous-tensions, la température et les pertes de liaison.
+- Vérifier l’arrêt propre avant épuisement, puis mesurer l’autonomie réelle sur un cycle représentatif.
+
+Le Raspberry Pi 5 est réservé à un robot distinct. Sa conception repartira de zéro, avec des objectifs et des critères de fiabilité définis avant le choix de l’architecture.
+
+## Historique · v1.5.0
 
 [Companion 1.5](COMPANION_V15.md) réunit le tableau de bord mobile, la gestion de la mémoire, le diagnostic vocal, les réglages de personnalité et du regard, les expressions et la maintenance.
 
@@ -69,5 +83,5 @@ Ces essais dépendent de la position définitive des micros, des haut-parleurs e
 ## Maintenance et conditions de publication
 
 - Préparer la migration OS et Python sur une seconde microSD lorsqu’elle sera disponible. Vérifier une sauvegarde privée, la restauration et la compatibilité du Coral avant toute migration de la carte utilisée au quotidien.
-- Conserver le microphone coupé hors session volontaire, les initiatives spontanées désactivées et les statistiques sans audio ni texte des conversations.
+- Conserver le microphone coupé hors session volontaire, les prises de parole autonomes désactivées et les statistiques sans audio ni texte des conversations.
 - Avant publication, joindre les résultats simulés et matériels séparément, les régressions éventuelles et la procédure de retour à la v1.3.0 pour le code et la configuration. Toute modification des limites mécaniques nécessite une validation explicite.

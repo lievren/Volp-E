@@ -12,6 +12,35 @@ from tests.test_gaze import packet
 from volpe.gaze_diagnostic import person,simulate
 
 class VerticalTests(unittest.TestCase):
+    def test_observation_reflection_and_stops(self):
+        now=[0.]
+        tr=GazeTracker(self.settings(horizontal_range_fraction=.4,vertical_range_fraction=.6),clock=lambda:now[0])
+        g=tr.glances
+        g.level=2
+        def step():
+            now[0]+=.05
+            x,y=tr.position,tr.position_y
+            tr.observe(packet(now[0],[person(.5)]))
+            tr.step()
+            self.assertLessEqual(abs(tr.position-x),tr.settings.max_speed*.05+1e-8)
+            self.assertLessEqual(abs(tr.position_y-y),tr.settings.vertical_max_speed*.05+1e-8)
+            self.assertTrue(.3<=tr.position<=.7 and .2<=tr.position_y<=.8)
+        for _ in range(300):step()
+        self.assertEqual(g.counts['observation'],1)
+        g.listening=True
+        for _ in range(300):step()
+        self.assertEqual(g.counts['observation'],1)
+        g.thinking=now[0]
+        for _ in range(17):step()
+        self.assertEqual(g.kind,'reflection')
+        self.assertNotEqual(tr.position,.5)
+        self.assertGreater(tr.position_y,.5)
+        tr.note_command('STOP')
+        last=tr.position,tr.position_y
+        step()
+        self.assertIsNone(g.kind)
+        self.assertEqual(last,(tr.position,tr.position_y))
+
     def settings(self,**values):
         return replace(GazeSettings(enabled=True,vertical_enabled=True,vertical_range_fraction=1),**values)
 
