@@ -1,4 +1,6 @@
-# V1.6.0-alpha.2 · Expressions spontanées
+# Volp-E v1.6.0 · Expressions et suivi
+
+## Expressions spontanées
 
 Dans **Plus → Personnalité**, choisir le niveau et enregistrer au repos. Le réglage local est désactivé sur une installation neuve. Les expressions manuelles restent disponibles séparément.
 

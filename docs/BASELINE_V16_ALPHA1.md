@@ -1,6 +1,6 @@
 # Volp-E 1.6.0-alpha.1 · Référence et mémoire contextuelle
 
-Branche de développement issue de v1.5.0 (d7c8808). Le robot reste sur la version stable. Aucun changement de firmware, de configuration, de schéma SQLite ou de calibration.
+Branche de développement issue de v1.5.0 (d7c8808). Le relevé initial précède le déploiement. La version finale ajoute les alias SQLite décrits en fin de document et conserve les calibrations mécaniques.
 
 ## Relevé embarqué du 29 décembre 2026 à 20 h 14 (heure du Pi)
 
