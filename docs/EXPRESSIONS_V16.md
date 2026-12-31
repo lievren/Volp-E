@@ -44,3 +44,11 @@ Sur l’alpha.4, l’utilisateur a confirmé la fermeture et l’immobilité des
 La version candidate suspend les intentions de suivi quand la veille, l’entretien ou la préparation à l’arrêt réserve les servos. Elle abandonne la commande en attente si cette réservation commence avant l’accès série et renouvelle la négociation des capacités au retour. La protection du pilote reste en place. Les limites mécaniques et le firmware sont inchangés.
 
 Pour valider sur le robot, relever les erreurs de sortie, mettre en veille pendant 30 secondes puis réveiller Volp-E. Vérifier la reprise des deux axes, les expressions et la synchronisation de la bouche pendant une réponse. Comparer ensuite les compteurs et le journal du Brain. Une panne série réelle reste distincte de ce blocage et nécessite une relance explicite.
+
+### Retour d’utilisation du 31 décembre 2026
+
+La RC1 a été utilisée pendant plus de 24 heures avec montage de la tête, changement de ports sur le hub USB et plusieurs redémarrages. L’utilisateur rapporte un fonctionnement satisfaisant et un avertissement passager à la réouverture de Companion pendant une conversation. La durée couvre plusieurs démarrages.
+
+Les journaux disponibles depuis le déploiement contiennent 102 échanges terminés, aucune entrée audio_failed et deux dépassements du délai de réponse des yeux. Au dernier relevé, les quatre services étaient actifs, le micro coupé et la liaison Arduino connectée avec 2 371 commandes et zéro erreur de sortie depuis le démarrage du Brain. Ces compteurs sont remis à zéro à chaque lancement.
+
+En cas de lecture impossible de l’état, Companion avertit que l’écoute peut rester active. Le test test_companion_reconnect simule une lecture en échec puis une lecture réussie. Il vérifie que le prochain contrôle est programmé après 2,5 secondes puis revient à une seconde, sans commande audio. Fermer la page ne garantit pas l’arrêt du microphone. Utiliser « Arrêter l’écoute et la voix » avant de quitter pour couper l’écoute.
