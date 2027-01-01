@@ -330,13 +330,13 @@ class EyesController:
             except Exception:
                 LOGGER.warning("eyes_close_failed")
 
-    def _read_line(self, deadline):
+    def _read_line(self, deadline, read_limit=None):
         data = bytearray()
         while len(data) < 64:
             remaining = deadline - self.clock()
             if remaining <= 0:
                 raise EyesTimeoutError("eyes response deadline exceeded; command not replayed")
-            self._serial.timeout = min(self.timeout, remaining)
+            self._serial.timeout = min(read_limit or self.timeout, remaining)
             chunk = self._serial.read_until(b"\n", size=64 - len(data))
             if not chunk:
                 raise EyesTimeoutError("missing/incomplete eyes reply; command not replayed")
@@ -352,9 +352,13 @@ class EyesController:
         data = (command + "\n").encode("ascii")
         if self._serial.write(data) != len(data):
             raise EyesConnectionError("partial serial write; command not replayed")
-        deadline = self.clock() + self.timeout
+        # Allow one delayed ACK when releasing sleeping servos. Never resend STOP.
+        limit = self.timeout
+        if command == "STOP" and self.firmware_mode == "SLEEP":
+            limit = max(limit, 1.5)
+        deadline = self.clock() + limit
         for _ in range(16):
-            line = self._read_line(deadline)
+            line = self._read_line(deadline, limit)
             if line.startswith("VOLP-E EYES"):
                 if not handshake:
                     raise EyesResetError("Arduino reset during command; reconnect then START explicitly")

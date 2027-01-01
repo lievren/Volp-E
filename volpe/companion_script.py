@@ -25,6 +25,10 @@ function syncHome(){
   const hint=last.phase==='IDLE'?'Regard → Relancer les yeux':'Arrête l’écoute avant la relance';
   $('homeState').textContent=(last.phase==='IDLE'?$('microphone').textContent:$('activity').textContent)+' · Suivi interrompu · '+hint;
  }
+ if(live&&last.power?.active){
+  $('homeTitle').textContent=['error','latched'].includes(last.power.phase)?'Extinction interrompue':'Extinction';
+  $('homeState').textContent=shutdownNotice(last.power);
+ }
  $('timer').classList.toggle('inactive',!live||!last.session.active);
  $('dot').classList.toggle('connected',!!live);
  if(live&&$('updated').textContent==='Mesures indisponibles'){
@@ -41,7 +45,7 @@ function syncHome(){
  if(!micIcon.isConnected)$('microphone').prepend(micIcon);
  $('microphone').classList.toggle('active',!!(live&&a?.microphone_enabled));
  $('talkLink').lastElementChild.previousSibling.textContent=live&&last.session.active?' Revenir au dialogue ':' Ouvrir la conversation ';
- $('express').disabled=!live||eyesOffline(last)||!$('clearEyes').checked||last.session.active||last.sleep?.active||last.servos?.active||last.gaze.mode==='STOP';
+ $('express').disabled=!live||last?.power?.active||eyesOffline(last)||!$('clearEyes').checked||last.session.active||last.sleep?.active||last.servos?.active||last.gaze.mode==='STOP';
  $('express').textContent=last?.session.active?'Arrête la conversation pour envoyer':'Envoyer au robot';
  for(const button of document.querySelectorAll('.sliderGroup button'))button.disabled=!live||(!button.closest("#volumeBox")&&!!last?.session.active)||!!last?.sleep?.active||!!last?.servos?.active||button.dataset.busy==='1';
 }

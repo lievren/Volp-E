@@ -18,6 +18,8 @@ class PowerPreparation:
     def __init__(self,core,boot=boot_id):
         self.core,self.boot=core,boot;self.path=core.memory.path.parent/'poweroff-state.json'
         self._lock=threading.Lock();self._owner=threading.local();self.cancelled=threading.Event()
+        self.failure = None
+        self._failed_stops = set()
         self.active=False;self.phase='ready';self.request_id=None
         try:
             if self.path.is_symlink():raise ValueError()
@@ -31,7 +33,7 @@ class PowerPreparation:
                 if self.active:self.request_id=d['request_id'];self.phase='latched'
         except (OSError,ValueError,TypeError):self.active=True;self.phase='error'
 
-    def snapshot(self):return {'active':self.active,'phase':self.phase,'request_id':self.request_id}
+    def snapshot(self):return {'active':self.active,'phase':self.phase,'request_id':self.request_id,'failure':self.failure}
 
     def guard(self,command):
         if self.active and command not in {'STOP','STATUS','CAPS'}:
@@ -45,9 +47,16 @@ class PowerPreparation:
         if simulate:return {'ok':True,'simulated':True,'steps':list(STEPS),'powered_off':False}
         if not self._lock.acquire(False):raise PowerError('shutdown_busy')
         try:
-            if self.active:
-                if request_id!=self.request_id or self.phase!='prepared':raise PowerError('shutdown_in_progress')
-                return {'ok':True,'prepared':True,'duplicate':True,'servo_stop_confirmed':True,'powered_off':False}
+            retry = self.active
+            if retry:
+                if request_id == self.request_id and self.phase == 'prepared':
+                    return {'ok':True,'prepared':True,'duplicate':True,'servo_stop_confirmed':True,'powered_off':False}
+                # Only a fresh operator request can retry an unconfirmed STOP.
+                # Corrupt markers, restarts and persistence failures stay latched.
+                if (self.phase != 'error' or self.failure != 'shutdown_servo_stop_unconfirmed'
+                        or request_id in self._failed_stops):
+                    raise PowerError('shutdown_in_progress')
+            self.failure = None
             temp=self.path.with_name(self.path.name+'.tmp-'+secrets.token_hex(4))
             try:
                 fd=os.open(str(temp),os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
@@ -63,8 +72,8 @@ class PowerPreparation:
             self.core.set_initiatives(False)
             parked=False
             try:
-                # No reconnect or START: an explicit STOP / maintenance / sleep stays authoritative.
-                if (not self.core.servos.active and not self.core.sleep_mode.active
+                # Never start or wake for shutdown. A fresh retry is STOP-only.
+                if (not retry and not self.core.servos.active and not self.core.sleep_mode.active
                         and self.core.eyes.status in {'connected','simulated'}
                         and self.core.eyes.firmware_mode in {'IDLE','TRACKING','INTERACTION'}):
                     with self.core.eyes._lock:
@@ -82,6 +91,19 @@ class PowerPreparation:
             self.phase='prepared'
             return {'ok':True,'prepared':True,'parked':parked,'servo_stop_confirmed':True,
                     'memory_checkpoint':checkpoint,'powered_off':False}
-        except (OSError,ValueError):self.phase='error';raise PowerError('shutdown_persistence_failed') from None
-        except BaseException:self.phase='error';raise
+        except PowerError as exc:
+            if exc.code != 'shutdown_in_progress':
+                self.phase = 'error'
+                self.failure = exc.code
+                if exc.code == 'shutdown_servo_stop_unconfirmed':
+                    self._failed_stops.add(request_id)
+            raise
+        except (OSError,ValueError):
+            self.phase = 'error'
+            self.failure = 'shutdown_persistence_failed'
+            raise PowerError(self.failure) from None
+        except BaseException:
+            self.phase = 'error'
+            self.failure = 'shutdown_prepare_failed'
+            raise
         finally:self._lock.release()

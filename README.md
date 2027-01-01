@@ -1,14 +1,18 @@
-# Volp-E · Companion v1.6.0
+# Volp-E · Companion v1.6.1
 
 **Volp-E est un robot compagnon qui suit une personne du regard, écoute et répond en français.** Ses six servomoteurs animent les yeux et les paupières. Sa bouche lumineuse accompagne les syllabes et se referme pendant les silences.
 
-[Version stable v1.6.0](https://github.com/lievren/Volp-E/releases/tag/v1.6.0) · [Utiliser l’application](#utiliser-volp-e) · [Documentation](docs/) · [Journal de bord](docs/JOURNAL.md)
+[Version stable v1.6.1](https://github.com/lievren/Volp-E/releases/tag/v1.6.1) · [Utiliser l’application](#utiliser-volp-e) · [Documentation](docs/) · [Journal de bord](docs/JOURNAL.md)
 
 <p align="center">
   <img src="assets/images/progress/2026-12-06-volpe-mechanical-eyes.jpg" alt="Prototype de Volp-E avec ses deux yeux mécaniques, sa caméra et son sourire bleu sur écran HDMI" width="380">
 </p>
 
 Le **Raspberry Pi 3A+ de 512 Mo** exécute le Brain, pilote les expressions et héberge l’application Companion. Le PC peut rester éteint. La conversation complète utilise Internet pour la transcription et la génération des réponses. La voix, la bouche et le suivi visuel fonctionnent sur le robot.
+
+## Correctif v1.6.1
+
+Depuis la veille, Companion distingue une préparation en cours d’un arrêt interrompu. Si l’Arduino ne confirme pas STOP, le bouton **Réessayer l’extinction** permet une nouvelle demande explicite. Voir les [notes de version](docs/RELEASE_V161.md) et la [procédure de récupération](docs/POWER-MANAGEMENT.md).
 
 ## Nouveautés de la v1.6.0
 

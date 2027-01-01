@@ -70,6 +70,71 @@ class SleepTests(unittest.TestCase):
             self.assertEqual(len(c.eyes._serial.writes), before)
             self.assertEqual(c.gaze.snapshot()['output_errors'], 0)
 
+    def test_sleep_shutdown_accepts_delayed_stop_without_waking(self):
+        c = self.core
+        c.eyes.start()
+        c.sleep_mode.control('sleep')
+        wire = c.eyes._serial
+        wire.writes.clear()
+        read = wire.read_until
+
+        def delayed(*args, **kwargs):
+            return read(*args, **kwargs) if wire.timeout > .8 else b''
+
+        with patch.object(wire, 'read_until', side_effect=delayed):
+            result = c.power.prepare('a'*32)
+        self.assertTrue(result['servo_stop_confirmed'])
+        self.assertFalse(result['parked'])
+        self.assertEqual(wire.writes, [b'STOP\n'])
+        self.assertTrue(c.sleep_mode.active)
+        self.assertEqual(c.eyes.timeout, .5)
+
+    def test_sleep_shutdown_missing_ack_needs_new_confirmation(self):
+        from volpe.power import PowerError
+        c = self.core
+        c.eyes.start()
+        c.sleep_mode.control('sleep')
+        wire = c.eyes._serial
+        wire.writes.clear()
+        with patch.object(wire, 'read_until', return_value=b''), patch.object(
+                c.memory, 'checkpoint_history') as checkpoint:
+            with self.assertRaisesRegex(PowerError, 'shutdown_servo_stop_unconfirmed'):
+                c.power.prepare('a'*32)
+            checkpoint.assert_not_called()
+        self.assertEqual(wire.writes, [b'STOP\n'])
+        self.assertEqual(c.power.phase, 'error')
+        with self.assertRaises(PowerError):
+            c.power.prepare('a'*32)
+        self.assertIsNone(c.eyes._serial)
+        with self.assertRaises(PowerError):
+            c.chat('bonjour')
+        self.assertTrue(c.power.prepare('b'*32)['servo_stop_confirmed'])
+        self.assertEqual(c.eyes._serial.writes, [b'STATUS\n', b'STOP\n'])
+        self.assertTrue(c.power.prepare('b'*32)['duplicate'])
+
+    def test_shutdown_relay_only_powers_off_after_explicit_recovery(self):
+        from tools.pi_system_control import ControlStore
+        from unittest.mock import Mock
+        c = self.core
+        c.eyes.start()
+        c.sleep_mode.control('sleep')
+        runner = Mock()
+        store = ControlStore(self.folder.name, runner, boot=lambda: 'sim', prepare=c.power.prepare)
+        self.addCleanup(store.close)
+        first, second = 'c'*32, 'd'*32
+        store.schedule('shutdown', first)
+        with patch.object(c.eyes._serial, 'read_until', return_value=b''):
+            store.execute(first)
+        self.assertEqual(store.status()[0]['status'], 'failed')
+        self.assertEqual(c.power.snapshot()['failure'], 'shutdown_servo_stop_unconfirmed')
+        self.assertTrue(store.schedule('shutdown', first)['duplicate'])
+        self.assertEqual(runner.call_count, 1)  # Only the simulated timer
+        store.schedule('shutdown', second)
+        store.execute(second)
+        self.assertEqual(runner.call_args.args[0], ['/usr/bin/systemctl','poweroff','--no-block'])
+        self.assertIsNone(c.power.snapshot()['failure'])
+        self.assertTrue(c.sleep_mode.active)
+
     def test_restart_preserves_latch_without_opening_or_starting_arduino(self):
         self.core.sleep_mode.control('sleep')
         other=BrainCore.from_config(self.cfg)

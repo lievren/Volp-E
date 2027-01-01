@@ -12,9 +12,17 @@ Un checkpoint explicite sauvegarde l'historique RAM borné dans une table sépar
 
 Le relais arrête vision et Core (fermeture des bases), puis MouthEngine, puis appelle exclusivement `systemctl poweroff --no-block`. Délais bornés et échecs mémorisés ; aucune extinction si la préparation échoue. Le relais n'annonce pas qu'une perte réseau prouve l'arrêt. Le robot ne coupe pas physiquement son alimentation 5 V et le Pi 3A+ n'a pas de bouton de réveil logiciel depuis l'état éteint : une remise sous tension physique sera nécessaire.
 
+## Depuis la veille · correctif v1.6.1
+
+Les paupières restent en veille pendant la préparation. Le Brain envoie STOP sans réveil, démarrage ni recentrage. En mode SLEEP, il laisse au moins 1,5 seconde à la réponse série, sans répéter la commande. Le délai configuré pour les autres commandes reste inchangé.
+
+Si la réponse manque, Companion indique **Extinction interrompue**. Le relais ne coupe pas Linux. Laisser le Pi alimenté, vérifier la liaison USB de l’Arduino et garder les mécanismes dégagés. Dans **Contrôle**, sélectionner **Réessayer l’extinction** et confirmer. La nouvelle demande peut rouvrir le port et vérifier le firmware. Elle demande uniquement STOP après la connexion. Les mouvements et le dialogue restent verrouillés. L’arrêt exige toujours la confirmation de l’Arduino.
+
+Cette reprise se limite à un STOP non confirmé dans le même processus Brain. Elle ne contourne ni un marqueur illisible ni une erreur de sauvegarde. Une commande déjà traitée ne déclenche aucune répétition automatique.
+
 ## Validation et récupération
 
-Tests avec série simulée et faux runners systemctl : confirmation, auth/CSRF, ordre, idempotence, refus STOP, redémarrage Core pendant préparation, marqueur invalide et absence de mouvement en simulation. La vraie extinction est **à valider séparément avec le propriétaire** ; l'audit ne l'exécute pas.
+L’extinction depuis la veille a été validée sur le robot avec la v1.6.1. Les yeux sont restés fermés, l’écran s’est éteint et la LED verte d’activité a cessé de clignoter. Les tests en simulation couvrent aussi la confirmation STOP tardive ou absente et la nouvelle tentative manuelle.
 
 Si la préparation échoue, ne pas relancer des commandes de mouvement : vérifier STOP et alimentation des servos. Via SSH, inspecter le statut du relais et `poweroff-state.json` dans le dossier de mémoire sans le publier. Une récupération du verrou se fait seulement après vérification d'absence d'action d'arrêt programmée et de mise en sécurité mécanique ; conserver une copie du marqueur avant retrait contrôlé et redémarrage du Core. Un nouveau démarrage Linux invalide naturellement l'ancien verrou. Aucun bouton ne réarme automatiquement les yeux après un échec d'extinction.
 

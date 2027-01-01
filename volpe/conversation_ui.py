@@ -161,6 +161,8 @@ function turnNotice(a,network,active){
 }
 function render(s){last=s;online=true;const h=s.health,a=h.listening,active=s.session.active;
  renderServos(s);renderSleep(s);
+ if(s.power?.active)$('sleep-status').textContent=shutdownNotice(s.power);
+ controlButtons();
  $('connection').textContent='Robot connecté';$('dot').className='indicator'+(a.microphone_enabled?' live':'');
  $('microphone').textContent=a.microphone_enabled?'Microphone du robot ouvert':'Microphone coupé';
  $('timer').textContent=active?(s.session.mode==='continuous'?Math.floor(s.session.elapsed_seconds/60)+':'+String(Math.floor(s.session.elapsed_seconds%60)).padStart(2,'0')+' · continu':Math.ceil(s.session.remaining_seconds)+' s'):'—';
@@ -186,7 +188,7 @@ function render(s){last=s;online=true;const h=s.health,a=h.listening,active=s.se
  else if(active&&a.capture==='listening')text='Tu peux parler.';
  else if(active)text='Préparation du microphone…';
  else if(s.usage.blocked)text='Une limite de consommation est atteinte.';
- $('activity').textContent=text;
+ $('activity').textContent=shutdownNotice(s.power)||text;
  const channels=Object.values(h.network.channels),limited=channels.find(c=>c.reason==='budget'),broken=channels.find(c=>c.reason==='protocol');
  let notice='';if(limited){const labels={request_rate_limit:'Limite de fréquence des requêtes',daily_audio:'Quota quotidien d’audio cloud atteint',daily_budget:'Plafond financier quotidien atteint',monthly_budget:'Plafond financier mensuel atteint',daily_requests:'Nombre quotidien de requêtes atteint'};notice=labels[limited.detail]||'Une limite API est atteinte';if(limited.detail==='request_rate_limit')notice+=' — nouvel essai '+(limited.retry_in_seconds>0?'dans '+Math.ceil(limited.retry_in_seconds)+' s':'possible maintenant');$('internet').textContent='Limite API';}
  else if(broken&&broken===h.network.channels.tts)notice='Réponse du service invalide. Les fonctions locales restent disponibles.';
@@ -197,7 +199,7 @@ function render(s){last=s;online=true;const h=s.health,a=h.listening,active=s.se
 async function refresh(){try{if(!auth)auth=await request('/auth/state');$('login').hidden=auth.authenticated;$('logout').hidden=!auth.required||!auth.authenticated;if(!auth.authenticated){online=false;$('connection').textContent='Téléphone à associer';$('activity').textContent='Le microphone ne sera pas ouvert par cette page sans association.';buttons();return}render(await request('/conversation/state'))}catch(e){online=false;$('connection').textContent='Connexion au robot perdue';$('dot').className='indicator lost';$('activity').textContent='État inconnu. Une écoute continue peut rester active sur le robot.';$('microphone').textContent='Impossible de vérifier le microphone';$('timer').textContent='—';buttons()}}
 async function command(path,data,priority=false){if(pending&&!priority)return;pending=true;$('message').textContent='';$('servo-message').textContent='';buttons();try{const result=await request(path,data);if(path==='/mobile/pairing'||path==='/mobile/recovery')$('paircode').textContent=result.code;await refresh()}catch(e){$('message').textContent=e.message;$('servo-message').textContent=e.message;$('command-diagnostic').textContent=new Date().toLocaleTimeString('fr-FR')+' · '+path+' · '+(e.status?'HTTP '+e.status+' · ':'')+(e.code||'unknown')+' — '+e.message}finally{pending=false;buttons()}}
 Object.assign(ERROR_LABELS,{robot_sleeping:'Volp-E est en veille. Utilise Réveiller Volp-E pour reprendre.',sleep_firmware_required:'La veille nécessite le firmware Eyes V0.14 validé.',sleep_unconfirmed:'La veille ou le réveil n’a pas pu être confirmé. Utilise STOP si nécessaire.',sleep_interrupted:'Opération interrompue par STOP.',sleep_state_unwritable:'Impossible de sauvegarder la veille sur le Raspberry.',sleep_state_unreadable:'État de veille sauvegardé illisible : réveil explicite nécessaire.'});
-function sleepButton(){const s=last?.sleep;$('sleep').textContent=s?.active?'Réveiller Volp-E':'Mode veille';$('sleep').disabled=pending||!online||!auth?.authenticated||!s?.supported||last?.servos?.active}
+function sleepButton(){const s=last?.sleep;$('sleep').textContent=s?.active?'Réveiller Volp-E':'Mode veille';$('sleep').disabled=pending||!online||!auth?.authenticated||!s?.supported||last?.servos?.active||last?.power?.active}
 function renderSleep(s){const v=s.sleep||{},labels={awake:'Volp-E est éveillé.',closing:'Fermeture des paupières…',sleeping:'En veille : yeux fermés, mouvements et microphone suspendus.',waking:'Réveil en cours…',latched:'Veille conservée après redémarrage ; position des paupières à confirmer.',stopped:'Veille conservée après STOP ; réveil explicite nécessaire.',error:'Veille à vérifier : utilise STOP ou Réveiller Volp-E.'};$('sleep-status').textContent=v.supported===false?'Veille indisponible sur ce firmware.':labels[v.phase]||'';if(v.last_error)$('sleep-status').textContent=ERROR_LABELS[v.last_error]||labels.error;sleepButton()}
 $('sleep').onclick=()=>command('/sleep/control',{action:last?.sleep?.active?'wake':'sleep'});
 $('start').onclick=()=>command('/audio/session',$('duration').value==='continuous'?{mode:'continuous',attention_confirmed:true}:{seconds:Number($('duration').value),attention_confirmed:true});
