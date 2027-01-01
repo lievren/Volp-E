@@ -542,3 +542,7 @@ Interface **Talk Control** avec conversation vocale, chat texte et historique de
 Les [notes de version](RELEASE_V16.md) regroupent les évolutions depuis la v1.5.0. La validation couvre 554 tests locaux dont 26 ignorés et 121 tests réussis sur le Raspberry avec la candidate. Le test de reconnexion de Companion a été ajouté après les essais d’endurance. Le code exécuté par le robot reste celui de la RC1.
 
 La [feuille de route](ROADMAP.md) conserve le matériel actuel de Volp-E et prévoit l’autonomie sur batterie.
+
+## Volp-E v1.6.1 · Extinction depuis la veille
+
+Les [correctifs](RELEASE_V161.md) sont déployés sur le Raspberry. Les 179 tests embarqués ont réussi avant la bascule. L’essai réel a confirmé l’extinction depuis la veille, paupières fermées. La récupération après perte de confirmation STOP a été testée en simulation.

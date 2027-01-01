@@ -22,7 +22,7 @@ Cette reprise se limite à un STOP non confirmé dans le même processus Brain. 
 
 ## Validation et récupération
 
-Tests avec série simulée et faux runners systemctl : confirmation, auth/CSRF, ordre, idempotence, refus STOP, redémarrage Core pendant préparation, marqueur invalide et absence de mouvement en simulation. La vraie extinction est **à valider séparément avec le propriétaire** ; l'audit ne l'exécute pas.
+L’extinction depuis la veille a été validée sur le robot avec la v1.6.1. Les yeux sont restés fermés, l’écran s’est éteint et la LED verte d’activité a cessé de clignoter. Les tests en simulation couvrent aussi la confirmation STOP tardive ou absente et la nouvelle tentative manuelle.
 
 Si la préparation échoue, ne pas relancer des commandes de mouvement : vérifier STOP et alimentation des servos. Via SSH, inspecter le statut du relais et `poweroff-state.json` dans le dossier de mémoire sans le publier. Une récupération du verrou se fait seulement après vérification d'absence d'action d'arrêt programmée et de mise en sécurité mécanique ; conserver une copie du marqueur avant retrait contrôlé et redémarrage du Core. Un nouveau démarrage Linux invalide naturellement l'ancien verrou. Aucun bouton ne réarme automatiquement les yeux après un échec d'extinction.
 

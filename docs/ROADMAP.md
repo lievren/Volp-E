@@ -1,14 +1,16 @@
 # Volp-E · Feuille de route
 
-[Version stable v1.6.0](https://github.com/lievren/Volp-E/releases/tag/v1.6.0) · [Guide du robot](../README.md) · [Audit embarqué](SYSTEM-AUDIT.md)
+[Version stable v1.6.1](https://github.com/lievren/Volp-E/releases/tag/v1.6.1) · [Guide du robot](../README.md) · [Audit embarqué](SYSTEM-AUDIT.md)
 
-## Version publiée · v1.6.0
+## Version publiée · v1.6.1
+
+La [v1.6.1](RELEASE_V161.md) fiabilise l’extinction depuis la veille. Companion signale un arrêt interrompu et permet une nouvelle tentative si le STOP des servos reste sans confirmation.
 
 La [v1.6.0](RELEASE_V16.md) apporte la mémoire contextuelle des projets, les expressions spontanées, la continuité du ton et la reprise manuelle du suivi.
 
 ## Prochaine étape · Autonomie sur batterie
 
-Volp-E conserve son Raspberry Pi 3A+, ses périphériques et son architecture logicielle. La prochaine évolution prévue est l’intégration de la batterie. Elle ne fait pas partie de la v1.6.0.
+Volp-E conserve son Raspberry Pi 3A+, ses périphériques et son architecture logicielle. La prochaine évolution prévue est l’intégration de la batterie. Elle reste à réaliser après la v1.6.1.
 
 - Identifier les caractéristiques de la batterie et mesurer la consommation au repos, en conversation et pendant les mouvements des yeux.
 - Valider l’alimentation simultanée du Pi, du hub USB, de l’audio et des servos. Surveiller les sous-tensions, la température et les pertes de liaison.
